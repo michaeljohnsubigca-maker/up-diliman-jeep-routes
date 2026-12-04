@@ -1,7 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-// Parses STOPS and JEEP_ROUTES directly from src/data/routes.ts via regex/eval-safe extraction
 const routesSrc = fs.readFileSync(path.resolve('src/data/routes.ts'), 'utf8');
 
 const stopMap = new Map();
@@ -11,7 +10,8 @@ for (const m of routesSrc.matchAll(stopRegex)) {
 }
 
 const routeStopLists = [];
-const routeRegex = /id:\s*'(ikot|philcoa|sm-north|katipunan)'[\s\S]*?kind:\s*'([^']+)'[\s\S]*?stopIds:\s*\[([\s\S]*?)\]/g;
+const routeRegex =
+  /id:\s*'(ikot|philcoa|sm-north|katipunan)'[\s\S]*?kind:\s*'([^']+)'[\s\S]*?stopIds:\s*\[([\s\S]*?)\]/g;
 for (const m of routesSrc.matchAll(routeRegex)) {
   const kind = m[2];
   const ids = [...m[3].matchAll(/'([^']+)'/g)].map((x) => x[1]);
@@ -54,6 +54,72 @@ function haversine(a, b) {
   return 2 * R * Math.asin(Math.sqrt(h));
 }
 
+// Exact OSM intersection waypoints for short campus turns where oneway tags cause OSRM detours
+const OVERRIDES = {
+  'surp->lakandula-arch': [
+    [14.65482, 121.06233],
+    [14.65296, 121.06233],
+    [14.65303, 121.0638],
+  ],
+  'lakandula-arch->vargas-our': [
+    [14.65303, 121.0638],
+    [14.65303, 121.06517],
+    [14.6523, 121.0662],
+  ],
+  'vargas-our->nsri-stat': [
+    [14.6523, 121.0662],
+    [14.6518, 121.067],
+    [14.65249, 121.06864],
+  ],
+  'nsri-stat->palma-hall': [
+    [14.65249, 121.06864],
+    [14.65252, 121.07069],
+  ],
+  'palma-hall->lagmay-slis': [
+    [14.65252, 121.07069],
+    [14.65253, 121.07169],
+    [14.65315, 121.07168],
+  ],
+  'lagmay-slis->benitez-upis': [
+    [14.65315, 121.07168],
+    [14.65391, 121.07166],
+  ],
+  'benitez-upis->vinzons': [
+    [14.65391, 121.07166],
+    [14.65393, 121.07266],
+    [14.65405, 121.07285],
+  ],
+  'malcolm-law->atencio-ic': [
+    [14.65616, 121.07276],
+    [14.65756, 121.07274],
+    [14.6584, 121.07273],
+  ],
+  'atencio-ic->uhs-phs': [
+    [14.6584, 121.07273],
+    [14.65945, 121.07272],
+    [14.65944, 121.07161],
+  ],
+  'cswcd-dmst->surp': [
+    [14.65769, 121.06236],
+    [14.65496, 121.06233],
+  ],
+  'surp->gyudfood-cfa': [
+    [14.65496, 121.06233],
+    [14.65296, 121.06233],
+    [14.65185, 121.06233],
+  ],
+  'surp->ncpag': [
+    [14.65496, 121.06233],
+    [14.65492, 121.0604],
+  ],
+  'shuster-gate->gt-toyota': [
+    [14.65359, 121.07451],
+    [14.65567, 121.07456],
+    [14.65757, 121.07451],
+    [14.65756, 121.07379],
+  ],
+};
+
 async function fetchOsrmSegment(fromStop, toStop) {
   const url = `https://router.project-osrm.org/route/v1/driving/${fromStop.lng},${fromStop.lat};${toStop.lng},${toStop.lat}?overview=full&geometries=geojson`;
   const res = await fetch(url, { headers: { 'User-Agent': 'up-jeep-routes-builder/1.0' } });
@@ -70,46 +136,6 @@ async function fetchOsrmSegment(fromStop, toStop) {
   const directDist = haversine([fromStop.lat, fromStop.lng], [toStop.lat, toStop.lng]);
   return { pts, roadDist, directDist };
 }
-
-// Exact intersection geometry for short campus turns where OSM oneway tags cause OSRM detours
-const OVERRIDES = {
-  'nsri-stat->palma-hall': [
-    [14.65249, 121.06864],
-    [14.65317, 121.06863],
-    [14.65387, 121.06862],
-    [14.65388, 121.06986],
-  ],
-  'malcolm-law->atencio-ic': [
-    [14.65615, 121.07213],
-    [14.65616, 121.07276],
-    [14.65571, 121.07308],
-    [14.65755, 121.07308],
-    [14.65755, 121.0729],
-  ],
-  'bahay-ng-alumni->university-theater': [
-    [14.65758, 121.0666],
-    [14.65758, 121.06509],
-    [14.65758, 121.0648],
-    [14.65644, 121.06478],
-    [14.65626, 121.06477],
-    [14.6561, 121.06492],
-    [14.6561, 121.0658],
-  ],
-  'cmu->quezon-hall': [
-    [14.65593, 121.06475],
-    [14.6553, 121.06447],
-    [14.655, 121.06431],
-    [14.65482, 121.06431],
-  ],
-  'quezon-hall->cmc': [
-    [14.65482, 121.06431],
-    [14.655, 121.06431],
-    [14.65593, 121.06475],
-    [14.65626, 121.06477],
-    [14.65644, 121.06478],
-    [14.65758, 121.0648],
-  ],
-};
 
 async function main() {
   const result = {};
@@ -128,9 +154,10 @@ async function main() {
     }
     try {
       const { pts, roadDist, directDist } = await fetchOsrmSegment(fromStop, toStop);
-      // Guard against OSM oneway-tag detours inside campus (> 2.8x straight line for short campus hops)
-      if (directDist < 900 && roadDist > Math.max(700, directDist * 2.8)) {
-        console.warn(`Detour warning ${key}: direct=${Math.round(directDist)}m road=${Math.round(roadDist)}m -> keeping endpoints`);
+      if (directDist < 900 && roadDist > Math.max(700, directDist * 2.5)) {
+        console.warn(
+          `Detour warning ${key}: direct=${Math.round(directDist)}m road=${Math.round(roadDist)}m -> keeping endpoints`,
+        );
         result[key] = [
           [roundCoord(fromStop.lat), roundCoord(fromStop.lng)],
           [roundCoord(toStop.lat), roundCoord(toStop.lng)],
@@ -151,7 +178,7 @@ async function main() {
     await new Promise((r) => setTimeout(r, 120));
   }
 
-  const out = `// Auto-generated by scripts/generate-road-geometry.mjs from OSRM road network
+  const out = `// Auto-generated by scripts/generate-road-geometry.mjs from OSRM + OSM UP Diliman road network
 export const SEGMENT_GEOMETRY: Record<string, [number, number][]> = ${JSON.stringify(result, null, 2)};
 
 export function getSegmentPath(
@@ -164,7 +191,9 @@ export function getSegmentPath(
 }
 `;
   fs.writeFileSync(path.resolve('src/data/roadGeometry.ts'), out);
-  console.log(`Wrote src/data/roadGeometry.ts (${Object.keys(result).length} segments, ${fallbackCount} fallbacks)`);
+  console.log(
+    `Wrote src/data/roadGeometry.ts (${Object.keys(result).length} segments, ${fallbackCount} fallbacks)`,
+  );
 }
 
 main();

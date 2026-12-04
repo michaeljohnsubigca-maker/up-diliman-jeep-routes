@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { Locate, Pause, Play } from 'lucide-react';
+import '../lib/setupLeafletGlobal';
+import 'leaflet-rotate';
+import { Locate, RotateCcw, RotateCw } from 'lucide-react';
 import { JEEP_ROUTES, STOP_BY_ID, STOPS, type RouteId } from '../data/routes';
 import { bearingToCardinal, sampleRouteArrows } from '../lib/compass';
 import type { LatLngPoint } from '../lib/externalMaps';
-import { getRoutePolylineCoords, type JourneyPlan } from '../lib/router';
+import { getRoutePolylineCoords, haversineMeters, type JourneyPlan } from '../lib/router';
 import { ICON_SIZE, ICON_STROKE } from '../styles/constants';
 
 interface CampusMapProps {
@@ -25,6 +27,23 @@ interface DeviceOrientationConstructorWithPermission {
   requestPermission?: () => Promise<'granted' | 'denied'>;
 }
 
+interface RotatableMap extends L.Map {
+  setBearing?: (theta: number) => void;
+  getBearing?: () => number;
+}
+
+interface RotatableMapOptions extends L.MapOptions {
+  rotate?: boolean;
+  touchRotate?: boolean;
+  shiftKeyRotate?: boolean;
+  bearing?: number;
+}
+
+interface RotatableMarkerOptions extends L.MarkerOptions {
+  rotation?: number;
+  rotateWithView?: boolean;
+}
+
 const UPD_CENTER: [number, number] = [14.6545, 121.0684];
 
 function escapeHtml(text: string): string {
@@ -40,6 +59,10 @@ function getCssToken(name: string, fallback: string): string {
   return val || fallback;
 }
 
+function degToRad(deg: number): number {
+  return (deg * Math.PI) / 180;
+}
+
 function createPinIcon(label: string, variant: 'origin' | 'dest' | 'transfer'): L.DivIcon {
   const size = variant === 'transfer' ? 24 : 28;
   return L.divIcon({
@@ -50,8 +73,28 @@ function createPinIcon(label: string, variant: 'origin' | 'dest' | 'transfer'): 
   });
 }
 
+function createFacingConeIcon(): L.DivIcon {
+  return L.divIcon({
+    className: 'point-a-cone',
+    iconSize: [68, 68],
+    iconAnchor: [34, 34],
+    html: `<svg width="68" height="68" viewBox="0 0 68 68" fill="none" aria-hidden="true">
+      <defs>
+        <radialGradient id="coneGrad" cx="50%" cy="50%" r="50%">
+          <stop offset="15%" stop-color="var(--accent)" stop-opacity="0.48"/>
+          <stop offset="100%" stop-color="var(--accent)" stop-opacity="0"/>
+        </radialGradient>
+      </defs>
+      <path d="M34 34L14 6A32 32 0 0 1 54 6L34 34Z" fill="url(#coneGrad)"/>
+      <path d="M34 10L39 20H29L34 10Z" fill="var(--accent)"/>
+    </svg>`,
+  });
+}
+
 function createDotIcon(colorHex?: string): L.DivIcon {
-  const style = colorHex ? `style="width:10px;height:10px;border-color:${colorHex};"` : 'style="width:10px;height:10px;"';
+  const style = colorHex
+    ? `style="width:10px;height:10px;border-color:${colorHex};"`
+    : 'style="width:10px;height:10px;"';
   return L.divIcon({
     className: '',
     iconSize: [10, 10],
@@ -60,12 +103,12 @@ function createDotIcon(colorHex?: string): L.DivIcon {
   });
 }
 
-function createRouteArrowIcon(bearing: number, colorHex: string): L.DivIcon {
+function createRouteArrowIcon(colorHex: string): L.DivIcon {
   return L.divIcon({
     className: 'route-arrow-marker',
     iconSize: [20, 20],
     iconAnchor: [10, 10],
-    html: `<div class="route-arrow-badge" style="transform:rotate(${Math.round(bearing)}deg);"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M6 1.5L10 9.5L6 7.5L2 9.5L6 1.5Z" fill="${colorHex}"/></svg></div>`,
+    html: `<div class="route-arrow-badge"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M6 1.5L10 9.5L6 7.5L2 9.5L6 1.5Z" fill="${colorHex}"/></svg></div>`,
   });
 }
 
@@ -87,25 +130,32 @@ export function CampusMap({
   onPickStop,
 }: CampusMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const mapRef = useRef<L.Map | null>(null);
+  const mapRef = useRef<RotatableMap | null>(null);
   const routeLayerRef = useRef<L.LayerGroup | null>(null);
   const userLayerRef = useRef<L.LayerGroup | null>(null);
+  const coneMarkerRef = useRef<L.Marker | null>(null);
   const onPickStopRef = useRef(onPickStop);
   onPickStopRef.current = onPickStop;
 
-  const [isPaused, setIsPaused] = useState(false);
   const [compassActive, setCompassActive] = useState(false);
-  const [headingDegrees, setHeadingDegrees] = useState<number>(0);
+  const [userHeading, setUserHeading] = useState<number | null>(null);
+  const [mapBearing, setMapBearing] = useState<number>(0);
 
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
 
-    const map = L.map(el, {
+    const mapOptions: RotatableMapOptions = {
       center: UPD_CENTER,
       zoom: 15,
       zoomControl: false,
-    });
+      rotate: true,
+      touchRotate: true,
+      shiftKeyRotate: true,
+      bearing: 0,
+    };
+
+    const map = L.map(el, mapOptions) as RotatableMap;
 
     L.control.zoom({ position: 'topright' }).addTo(map);
 
@@ -128,31 +178,39 @@ export function CampusMap({
       }
     });
 
+    const handleRotate = () => {
+      const deg = map.getBearing ? map.getBearing() : 0;
+      setMapBearing(((deg % 360) + 360) % 360);
+    };
+    map.on('rotate', handleRotate);
+
     routeLayerRef.current = L.layerGroup().addTo(map);
     userLayerRef.current = L.layerGroup().addTo(map);
     mapRef.current = map;
 
     return () => {
+      map.off('rotate', handleRotate);
       map.remove();
       mapRef.current = null;
       routeLayerRef.current = null;
       userLayerRef.current = null;
+      coneMarkerRef.current = null;
     };
   }, []);
 
-  // Device compass listener when activated on mobile/sensor-capable devices
+  // Device orientation listener when live compass facing is active
   useEffect(() => {
     if (!compassActive) {
-      setHeadingDegrees(0);
+      setUserHeading(null);
       return;
     }
 
     const handleOrientation = (event: DeviceOrientationEvent) => {
       const ev = event as DeviceOrientationWithWebkit;
       if (typeof ev.webkitCompassHeading === 'number') {
-        setHeadingDegrees(ev.webkitCompassHeading);
+        setUserHeading(ev.webkitCompassHeading);
       } else if (typeof event.alpha === 'number') {
-        setHeadingDegrees((360 - event.alpha) % 360);
+        setUserHeading((360 - event.alpha) % 360);
       }
     };
 
@@ -165,11 +223,18 @@ export function CampusMap({
     };
   }, [compassActive]);
 
-  const handleToggleCompass = async () => {
+  const handleCompassTap = async () => {
+    const map = mapRef.current;
+    // If map is rotated away from North, tapping resets North-up first
+    if (map?.setBearing && Math.abs(mapBearing) > 1 && Math.abs(mapBearing - 360) > 1) {
+      map.setBearing(0);
+      setMapBearing(0);
+      return;
+    }
+
     if (compassActive) {
       setCompassActive(false);
-      setHeadingDegrees(0);
-      mapRef.current?.setView(UPD_CENTER, window.innerWidth < 768 ? 14.5 : 15, { animate: true });
+      setUserHeading(null);
       return;
     }
 
@@ -189,7 +254,15 @@ export function CampusMap({
     setCompassActive(true);
   };
 
-  // User shared GPS marker
+  const rotateBy = (deltaDeg: number) => {
+    const map = mapRef.current;
+    if (!map?.setBearing) return;
+    const next = (((mapBearing + deltaDeg) % 360) + 360) % 360;
+    map.setBearing(next);
+    setMapBearing(next);
+  };
+
+  // User shared GPS marker + live facing beam when no Point A stop is selected
   useEffect(() => {
     const map = mapRef.current;
     const layer = userLayerRef.current;
@@ -210,6 +283,18 @@ export function CampusMap({
       }).addTo(layer);
     }
 
+    const facing = userHeading ?? selectedPlan?.initialBearing ?? null;
+    if (facing !== null) {
+      const coneOpts: RotatableMarkerOptions = {
+        icon: createFacingConeIcon(),
+        rotation: degToRad(facing),
+        rotateWithView: true,
+        interactive: false,
+        zIndexOffset: 280,
+      };
+      L.marker([userLocation.lat, userLocation.lng], coneOpts).addTo(layer);
+    }
+
     L.marker([userLocation.lat, userLocation.lng], {
       icon: createUserLocationIcon(),
       zIndexOffset: 300,
@@ -220,7 +305,15 @@ export function CampusMap({
     if (!selectedPlan) {
       map.setView([userLocation.lat, userLocation.lng], 16, { animate: true });
     }
-  }, [userLocation, selectedPlan]);
+  }, [userLocation, userHeading, selectedPlan]);
+
+  // Update Point A compass cone rotation cleanly when live heading changes
+  useEffect(() => {
+    const cone = coneMarkerRef.current as (L.Marker & { setRotation?: (r: number) => void }) | null;
+    if (!cone || !cone.setRotation) return;
+    const targetDeg = userHeading ?? selectedPlan?.initialBearing ?? 0;
+    cone.setRotation(degToRad(targetDeg));
+  }, [userHeading, selectedPlan]);
 
   // Active route or overview layers with road-snapped paths and directional compass arrows
   useEffect(() => {
@@ -229,11 +322,12 @@ export function CampusMap({
     if (!map || !layer) return;
 
     layer.clearLayers();
+    coneMarkerRef.current = null;
     const controller = new AbortController();
 
     const isMobile = window.innerWidth < 768;
     const fitOptions: L.FitBoundsOptions = isMobile
-      ? { paddingTopLeft: [28, 86], paddingBottomRight: [28, 220], maxZoom: 16 }
+      ? { paddingTopLeft: [28, 86], paddingBottomRight: [28, 232], maxZoom: 16 }
       : { paddingTopLeft: [420, 48], paddingBottomRight: [48, 48], maxZoom: 16 };
 
     const casingColor = getCssToken('--casing-color', '#ffffff');
@@ -258,19 +352,29 @@ export function CampusMap({
             opacity: 0.85,
           }).addTo(layer);
 
+          // Snap walking paths to OSM pedestrian walkways when OSRM does not produce a gate detour
+          const directDist = haversineMeters(leg.from, leg.to);
           const walkUrl = `https://router.project-osrm.org/route/v1/foot/${leg.from.lng},${leg.from.lat};${leg.to.lng},${leg.to.lat}?overview=full&geometries=geojson`;
           fetch(walkUrl, { signal: controller.signal })
             .then((r) => (r.ok ? r.json() : null))
             .then((data) => {
-              const coords = data?.routes?.[0]?.geometry?.coordinates;
-              if (Array.isArray(coords) && coords.length > 1 && !controller.signal.aborted) {
+              const route = data?.routes?.[0];
+              const coords = route?.geometry?.coordinates;
+              const roadDist = route?.distance;
+              if (
+                Array.isArray(coords) &&
+                coords.length > 1 &&
+                typeof roadDist === 'number' &&
+                roadDist <= Math.max(450, directDist * 2.4) &&
+                !controller.signal.aborted
+              ) {
                 walkLine.setLatLngs(
                   coords.map(([lng, lat]: [number, number]) => [lat, lng] as [number, number]),
                 );
               }
             })
             .catch(() => {
-              // Keep straight-line fallback when offline or aborted
+              // Keep direct footpath fallback silently when offline or aborted
             });
         } else {
           const pts = leg.path;
@@ -303,11 +407,14 @@ export function CampusMap({
 
           const arrows = sampleRouteArrows(pts, 280);
           for (const arrow of arrows) {
-            L.marker([arrow.lat, arrow.lng], {
-              icon: createRouteArrowIcon(arrow.bearing, leg.route.colorHex),
+            const arrowOpts: RotatableMarkerOptions = {
+              icon: createRouteArrowIcon(leg.route.colorHex),
+              rotation: degToRad(arrow.bearing),
+              rotateWithView: true,
               interactive: false,
               zIndexOffset: 120,
-            }).addTo(layer);
+            };
+            L.marker([arrow.lat, arrow.lng], arrowOpts).addTo(layer);
           }
 
           for (let i = 1; i < leg.stops.length - 1; i++) {
@@ -329,7 +436,7 @@ export function CampusMap({
           L.marker([leg.from.lat, leg.from.lng], {
             icon: createPinIcon('T', 'transfer'),
           })
-            .bindTooltip(`Board ${leg.route.name} at ${leg.from.shortName}`, {
+            .bindTooltip(`Transfer to ${leg.route.name} at ${leg.from.shortName}`, {
               direction: 'top',
             })
             .addTo(layer);
@@ -337,11 +444,24 @@ export function CampusMap({
       });
 
       if (originStop) {
+        const coneBearing = userHeading ?? selectedPlan.initialBearing;
+        const coneOpts: RotatableMarkerOptions = {
+          icon: createFacingConeIcon(),
+          rotation: degToRad(coneBearing),
+          rotateWithView: true,
+          interactive: false,
+          zIndexOffset: 185,
+        };
+        coneMarkerRef.current = L.marker([originStop.lat, originStop.lng], coneOpts).addTo(layer);
+
         L.marker([originStop.lat, originStop.lng], {
           icon: createPinIcon('A', 'origin'),
           zIndexOffset: 200,
         })
-          .bindTooltip(`Start: ${originStop.shortName}`, { direction: 'top' })
+          .bindTooltip(
+            `Start: ${originStop.shortName} (facing ${bearingToCardinal(coneBearing)})`,
+            { direction: 'top' },
+          )
           .addTo(layer);
       }
 
@@ -400,11 +520,14 @@ export function CampusMap({
 
         const arrows = sampleRouteArrows(coords, 360);
         for (const arrow of arrows) {
-          L.marker([arrow.lat, arrow.lng], {
-            icon: createRouteArrowIcon(arrow.bearing, route.colorHex),
+          const arrowOpts: RotatableMarkerOptions = {
+            icon: createRouteArrowIcon(route.colorHex),
+            rotation: degToRad(arrow.bearing),
+            rotateWithView: true,
             interactive: false,
             zIndexOffset: 100,
-          }).addTo(layer);
+          };
+          L.marker([arrow.lat, arrow.lng], arrowOpts).addTo(layer);
         }
       }
     }
@@ -420,6 +543,18 @@ export function CampusMap({
         continue;
       }
       if (routeFilter !== 'all' && !visibleStopIds.has(stop.id) && !isSelectedPin) continue;
+
+      if (stop.id === originId) {
+        const coneBearing = userHeading ?? 0;
+        const coneOpts: RotatableMarkerOptions = {
+          icon: createFacingConeIcon(),
+          rotation: degToRad(coneBearing),
+          rotateWithView: true,
+          interactive: false,
+          zIndexOffset: 185,
+        };
+        coneMarkerRef.current = L.marker([stop.lat, stop.lng], coneOpts).addTo(layer);
+      }
 
       const icon =
         stop.id === originId
@@ -461,79 +596,83 @@ export function CampusMap({
     return () => controller.abort();
   }, [selectedPlan, originId, destinationId, routeFilter, userLocation]);
 
-  const hasAnimatedLine = Boolean(
-    selectedPlan?.legs.some((l) => l.type === 'jeep') || routeFilter !== 'all',
-  );
-
-  const compassCardinal = compassActive ? bearingToCardinal(headingDegrees) : 'N';
+  const isRotated = Math.abs(mapBearing) > 1 && Math.abs(mapBearing - 360) > 1;
+  const compassLabel = compassActive && userHeading !== null
+    ? bearingToCardinal(userHeading)
+    : 'N';
+  const needleRotationDeg = compassActive && userHeading !== null
+    ? mapBearing - userHeading
+    : mapBearing;
 
   return (
-    <div className={`map-stage-wrap${isPaused ? ' is-animation-paused' : ''}`}>
+    <div className="map-stage-wrap">
       <div ref={containerRef} className="map-stage" aria-label="UP Diliman campus jeep map" />
 
       <div className="map-compass-dock">
         <button
           type="button"
           className="compass-btn"
-          aria-pressed={compassActive}
+          aria-pressed={compassActive || isRotated}
           aria-label={
-            compassActive
-              ? `Compass active, heading ${compassCardinal}. Tap to reset North`
-              : 'North compass. Tap to track device heading'
+            isRotated
+              ? `Map rotated ${Math.round(mapBearing)} degrees. Tap to reset North up`
+              : compassActive
+                ? 'Live compass active. Tap to disable'
+                : 'North compass. Tap to track your facing direction'
           }
-          title={compassActive ? `Heading ${compassCardinal} (tap to reset)` : 'North up (tap for compass)'}
-          onClick={handleToggleCompass}
+          title={isRotated ? 'Reset North up' : 'Compass / Track facing direction'}
+          onClick={handleCompassTap}
         >
           <svg
             width={ICON_SIZE.sm}
             height={ICON_SIZE.sm}
             viewBox="0 0 16 16"
             className="compass-needle"
-            style={{ transform: `rotate(${Math.round(-headingDegrees)}deg)` }}
+            style={{ transform: `rotate(${Math.round(needleRotationDeg)}deg)` }}
             aria-hidden="true"
           >
             <path d="M8 1.5L10.5 8H5.5L8 1.5Z" fill="var(--compass-north)" />
             <path d="M8 14.5L5.5 8H10.5L8 14.5Z" fill="var(--compass-south)" />
           </svg>
-          <span className="compass-label tabular">{compassCardinal}</span>
+          <span className="compass-label tabular">{compassLabel}</span>
         </button>
+
+        <div className="rotate-controls" role="group" aria-label="Rotate map">
+          <button
+            type="button"
+            className="rotate-btn"
+            aria-label="Rotate map left 45 degrees"
+            title="Rotate map left"
+            onClick={() => rotateBy(-45)}
+          >
+            <RotateCcw size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="rotate-btn"
+            aria-label="Rotate map right 45 degrees"
+            title="Rotate map right"
+            onClick={() => rotateBy(45)}
+          >
+            <RotateCw size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
+          </button>
+        </div>
       </div>
 
-      {(hasAnimatedLine || userLocation) && (
+      {userLocation && (
         <div className="map-action-bar">
-          {userLocation && (
-            <button
-              type="button"
-              className="map-pill-btn"
-              onClick={() => {
-                mapRef.current?.setView([userLocation.lat, userLocation.lng], 16, {
-                  animate: true,
-                });
-              }}
-            >
-              <Locate size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
-              <span>Center</span>
-            </button>
-          )}
-          {hasAnimatedLine && (
-            <button
-              type="button"
-              className="map-pill-btn"
-              onClick={() => setIsPaused((prev) => !prev)}
-            >
-              {isPaused ? (
-                <>
-                  <Play size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                  <span>Play flow</span>
-                </>
-              ) : (
-                <>
-                  <Pause size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                  <span>Pause flow</span>
-                </>
-              )}
-            </button>
-          )}
+          <button
+            type="button"
+            className="map-pill-btn"
+            onClick={() => {
+              mapRef.current?.setView([userLocation.lat, userLocation.lng], 16, {
+                animate: true,
+              });
+            }}
+          >
+            <Locate size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
+            <span>Center</span>
+          </button>
         </div>
       )}
     </div>

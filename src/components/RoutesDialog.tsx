@@ -84,18 +84,14 @@ export function RoutesDialog({ open, onClose }: RoutesDialogProps) {
 
           <div className="guide-source">
             <span>
-              Route loops, roof colors, operating hours (6:00 AM - 10:00 PM), and base fares follow the National Civil Engineering Summit (NCES) 2026 UP Diliman Jeepney Routes and Commute Guide.
+              Corridors, operating hours (6:00 AM - 10:00 PM), and base fares follow the UP Diliman Transport Map 2025 and NCES Jeepney Routes Guide.
             </span>
             <span>
-              Disclaimer: Fares and operating availability may change based on demand and campus traffic rules. Vehicles without a UP Car Sticker enter and exit through University Avenue.
+              Note: UP Katipunan jeeps rarely enter campus and usually stop entering by 4:00 PM; reliable stops are outside GT-Toyota Asian Center, Shuster Gate, and the UPTC footbridge.
             </span>
-            <a
-              href="https://www.facebook.com/ncesummit/posts/pfbid02GSRN9EvZAp2c3qionGsh3sZ1M6PaLtQ6ASQJdKbPxdbeTzv6ZECH6vBhnygmdU1Cl"
-              target="_blank"
-              rel="noreferrer"
-            >
-              View original NCES 2026 Facebook post
-            </a>
+            <span>
+              Vehicles without a UP Car Sticker enter and exit through University Avenue. Fares may adjust based on demand.
+            </span>
           </div>
         </div>
       </div>
