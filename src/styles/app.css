@@ -19,7 +19,7 @@ body {
   background-color: var(--bg-page);
   color: var(--text-primary);
   font-family: var(--font-sans);
-  font-size: var(--text-sm);
+  font-size: var(--text-14);
   line-height: var(--leading-normal);
   -webkit-font-smoothing: antialiased;
   overflow-wrap: break-word;
@@ -42,7 +42,7 @@ input,
 textarea,
 select {
   font-family: inherit;
-  font-size: var(--text-base);
+  font-size: var(--text-16);
   color: var(--text-primary);
   caret-color: var(--accent);
 }
@@ -108,9 +108,14 @@ a:focus-visible {
   font-family: var(--font-sans);
 }
 
+/* Simplified map palette so route lanes stay primary */
+.leaflet-tile-pane {
+  filter: saturate(0.72) contrast(0.96) brightness(1.03);
+}
+
 @media (prefers-color-scheme: dark) {
   .leaflet-tile-pane {
-    filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(88%);
+    filter: invert(100%) hue-rotate(180deg) saturate(0.55) brightness(0.92) contrast(0.92);
   }
 }
 
@@ -192,7 +197,7 @@ a:focus-visible {
 }
 
 .compass-label {
-  font-size: var(--text-xs);
+  font-size: var(--text-10);
   font-weight: var(--weight-semibold);
   line-height: 1;
   color: var(--text-primary);
@@ -230,7 +235,7 @@ a:focus-visible {
   color: var(--text-primary);
   border: 1px solid var(--hairline);
   box-shadow: var(--shadow-float);
-  font-size: var(--text-sm);
+  font-size: var(--text-13);
   font-weight: var(--weight-medium);
   transition: background-color var(--duration-fast) var(--ease-out), transform 120ms var(--ease-out);
 }
@@ -281,7 +286,7 @@ a:focus-visible {
 
 .brand-title {
   margin: 0;
-  font-size: var(--text-base);
+  font-size: var(--text-15);
   font-weight: var(--weight-semibold);
   letter-spacing: -0.01em;
   line-height: var(--leading-tight);
@@ -290,7 +295,7 @@ a:focus-visible {
 
 .brand-sub {
   margin: var(--space-1) 0 0;
-  font-size: var(--text-xs);
+  font-size: var(--text-11);
   color: var(--text-muted);
   display: flex;
   flex-wrap: wrap;
@@ -307,7 +312,7 @@ a:focus-visible {
   border-radius: var(--radius-sm);
   background: var(--bg-subtle);
   border: 1px solid var(--hairline);
-  font-size: var(--text-sm);
+  font-size: var(--text-13);
   font-weight: var(--weight-medium);
   color: var(--text-primary);
   transition: background-color var(--duration-fast) var(--ease-out), transform 120ms var(--ease-out);
@@ -432,7 +437,7 @@ a:focus-visible {
 }
 
 .field-label {
-  font-size: var(--text-xs);
+  font-size: var(--text-11);
   font-weight: var(--weight-medium);
   color: var(--text-muted);
   line-height: var(--leading-tight);
@@ -447,18 +452,25 @@ a:focus-visible {
 .combobox-input {
   width: 100%;
   min-block-size: var(--control-md);
-  padding: var(--space-2) var(--space-6) var(--space-2) var(--space-3);
+  padding: var(--space-2) calc(var(--control-sm) + var(--space-2)) var(--space-2) var(--space-3);
   border-radius: var(--radius-sm);
   border: 1px solid var(--hairline);
   background: var(--bg-surface);
   color: var(--text-primary);
-  font-size: var(--text-base);
+  font-size: var(--text-16);
   line-height: var(--leading-snug);
   transition: border-color var(--duration-fast) var(--ease-out);
 }
 
 .combobox-input::placeholder {
   color: var(--text-muted);
+  font-size: var(--text-14);
+}
+
+.combobox-input::-webkit-search-cancel-button,
+.combobox-input::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
 }
 
 .clear-btn {
@@ -533,7 +545,7 @@ a:focus-visible {
 }
 
 .option-name {
-  font-size: var(--text-sm);
+  font-size: var(--text-13);
   font-weight: var(--weight-medium);
   color: var(--text-primary);
   white-space: nowrap;
@@ -542,13 +554,13 @@ a:focus-visible {
 }
 
 .option-zone {
-  font-size: var(--text-xs);
+  font-size: var(--text-11);
   color: var(--text-muted);
 }
 
 .option-empty {
   padding: var(--space-3);
-  font-size: var(--text-sm);
+  font-size: var(--text-13);
   color: var(--text-muted);
 }
 
@@ -570,7 +582,7 @@ a:focus-visible {
   border-radius: var(--radius-sm);
   background: var(--accent-soft);
   color: var(--accent-text);
-  font-size: var(--text-sm);
+  font-size: var(--text-13);
   font-weight: var(--weight-medium);
   transition: transform 120ms var(--ease-out), opacity var(--duration-fast) var(--ease-out);
 }
@@ -588,7 +600,7 @@ a:focus-visible {
   border-radius: var(--radius-sm);
   background: var(--bg-subtle);
   border: 1px solid var(--hairline);
-  font-size: var(--text-sm);
+  font-size: var(--text-13);
   font-weight: var(--weight-medium);
   color: var(--text-secondary);
   cursor: pointer;
@@ -601,7 +613,7 @@ a:focus-visible {
 }
 
 .status-note {
-  font-size: var(--text-sm);
+  font-size: var(--text-13);
   color: var(--text-secondary);
   margin: 0;
 }
@@ -619,7 +631,7 @@ a:focus-visible {
 
 .section-heading {
   margin: var(--space-1) 0 0;
-  font-size: var(--text-sm);
+  font-size: var(--text-14);
   font-weight: var(--weight-medium);
   color: var(--text-secondary);
 }
@@ -639,7 +651,7 @@ a:focus-visible {
   border-radius: var(--radius-sm);
   background: var(--bg-subtle);
   border: 1px solid var(--hairline);
-  font-size: var(--text-sm);
+  font-size: var(--text-13);
   font-weight: var(--weight-medium);
   color: var(--text-secondary);
   transition: background-color var(--duration-fast) var(--ease-out), transform 120ms var(--ease-out);
@@ -680,7 +692,7 @@ a:focus-visible {
   justify-content: space-between;
   gap: var(--space-2);
   text-align: left;
-  font-size: var(--text-sm);
+  font-size: var(--text-13);
   font-weight: var(--weight-medium);
   color: var(--text-primary);
   transition: background-color var(--duration-fast) var(--ease-out), border-color var(--duration-fast) var(--ease-out), transform 120ms var(--ease-out);
@@ -707,13 +719,13 @@ a:focus-visible {
 
 .results-title {
   margin: 0;
-  font-size: var(--text-sm);
+  font-size: var(--text-14);
   font-weight: var(--weight-semibold);
   color: var(--text-primary);
 }
 
 .results-meta {
-  font-size: var(--text-xs);
+  font-size: var(--text-11);
   color: var(--text-muted);
 }
 
@@ -771,7 +783,7 @@ a:focus-visible {
   gap: var(--space-1);
   padding: var(--space-1) var(--space-2);
   border-radius: var(--radius-xs);
-  font-size: var(--text-sm);
+  font-size: var(--text-13);
   font-weight: var(--weight-semibold);
 }
 
@@ -783,12 +795,12 @@ a:focus-visible {
   border-radius: var(--radius-xs);
   background: var(--bg-subtle);
   color: var(--text-secondary);
-  font-size: var(--text-sm);
+  font-size: var(--text-13);
   font-weight: var(--weight-medium);
 }
 
 .plan-badge {
-  font-size: var(--text-xs);
+  font-size: var(--text-11);
   font-weight: var(--weight-medium);
   color: var(--text-muted);
   white-space: nowrap;
@@ -802,14 +814,14 @@ a:focus-visible {
 }
 
 .metric-time {
-  font-size: var(--text-xl);
+  font-size: var(--text-18);
   font-weight: var(--weight-semibold);
   line-height: var(--leading-tight);
   color: var(--text-primary);
 }
 
 .metric-fare {
-  font-size: var(--text-base);
+  font-size: var(--text-16);
   font-weight: var(--weight-medium);
   color: var(--text-primary);
 }
@@ -818,7 +830,7 @@ a:focus-visible {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  font-size: var(--text-xs);
+  font-size: var(--text-12);
   font-weight: var(--weight-medium);
   color: var(--text-secondary);
   margin-inline-start: auto;
@@ -828,7 +840,7 @@ a:focus-visible {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  font-size: var(--text-sm);
+  font-size: var(--text-13);
   color: var(--text-secondary);
 }
 
@@ -856,7 +868,7 @@ a:focus-visible {
 }
 
 .external-maps-label {
-  font-size: var(--text-xs);
+  font-size: var(--text-11);
   font-weight: var(--weight-medium);
   color: var(--text-muted);
 }
@@ -870,7 +882,7 @@ a:focus-visible {
   border-radius: var(--radius-xs);
   background: var(--bg-surface);
   border: 1px solid var(--hairline);
-  font-size: var(--text-xs);
+  font-size: var(--text-12);
   font-weight: var(--weight-medium);
   color: var(--text-primary);
   text-decoration: none;
@@ -901,7 +913,7 @@ a:focus-visible {
   justify-content: space-between;
   min-block-size: var(--control-md);
   padding: var(--space-1) var(--space-4);
-  font-size: var(--text-xs);
+  font-size: var(--text-12);
   font-weight: var(--weight-medium);
   color: var(--text-secondary);
   cursor: pointer;
@@ -925,7 +937,7 @@ a:focus-visible {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  font-size: var(--text-xs);
+  font-size: var(--text-12);
   color: var(--text-secondary);
 }
 
@@ -940,7 +952,7 @@ a:focus-visible {
   border-radius: var(--radius-full);
   font-family: var(--font-sans);
   font-weight: var(--weight-semibold);
-  font-size: var(--text-xs);
+  font-size: var(--text-10);
   color: var(--pin-text);
   box-shadow: var(--shadow-pin);
   border: 2px solid var(--pin-border);
@@ -996,14 +1008,14 @@ a:focus-visible {
 
 .map-popup-title {
   margin: 0;
-  font-size: var(--text-sm);
+  font-size: var(--text-13);
   font-weight: var(--weight-semibold);
   color: var(--text-primary);
 }
 
 .map-popup-zone {
   margin: 0;
-  font-size: var(--text-xs);
+  font-size: var(--text-11);
   color: var(--text-muted);
 }
 
@@ -1017,7 +1029,7 @@ a:focus-visible {
   min-block-size: var(--control-sm);
   padding: 0 var(--space-2);
   border-radius: var(--radius-xs);
-  font-size: var(--text-xs);
+  font-size: var(--text-12);
   font-weight: var(--weight-medium);
   background: var(--bg-subtle);
   color: var(--text-primary);
@@ -1064,7 +1076,7 @@ a:focus-visible {
 
 .dialog-title {
   margin: 0;
-  font-size: var(--text-base);
+  font-size: var(--text-15);
   font-weight: var(--weight-semibold);
 }
 
@@ -1097,7 +1109,7 @@ a:focus-visible {
 
 .guide-card-name {
   margin: 0;
-  font-size: var(--text-base);
+  font-size: var(--text-15);
   font-weight: var(--weight-semibold);
 }
 
@@ -1105,13 +1117,13 @@ a:focus-visible {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-3);
-  font-size: var(--text-xs);
+  font-size: var(--text-12);
   color: var(--text-secondary);
 }
 
 .guide-card-summary {
   margin: 0;
-  font-size: var(--text-sm);
+  font-size: var(--text-13);
   color: var(--text-secondary);
 }
 
@@ -1119,7 +1131,7 @@ a:focus-visible {
   margin: var(--space-1) 0 0;
   padding-top: var(--space-3);
   border-top: 1px solid var(--hairline);
-  font-size: var(--text-xs);
+  font-size: var(--text-12);
   color: var(--text-muted);
   display: flex;
   flex-direction: column;
@@ -1136,7 +1148,7 @@ a:focus-visible {
   display: none;
 }
 
-/* Mobile Layout (GPU-composited transform bottom sheet + safe-area padding) */
+/* Mobile Layout (visualViewport-aware keyboard sheet + GPU-composited transform) */
 @media (max-width: 767px) {
   .mobile-topbar {
     position: fixed;
@@ -1177,7 +1189,49 @@ a:focus-visible {
   }
 
   .planner-panel.is-collapsed {
-    transform: translateY(calc(100% - 176px - env(safe-area-inset-bottom, 0px)));
+    transform: translateY(calc(100% - 208px - env(safe-area-inset-bottom, 0px)));
+  }
+
+  .planner-panel.is-keyboard-open {
+    top: var(--vvt, 0px);
+    bottom: auto;
+    height: var(--vvh, 100dvh);
+    max-height: var(--vvh, 100dvh);
+    border-radius: 0;
+    border-top: 0;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: var(--space-2);
+    transform: translateY(0);
+    transition: none;
+  }
+
+  .planner-panel.is-keyboard-open .panel-scroll {
+    padding-bottom: 260px;
+  }
+
+  .keyboard-bar {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    min-block-size: var(--control-sm);
+  }
+
+  .keyboard-bar-title {
+    font-size: var(--text-13);
+    font-weight: var(--weight-semibold);
+    color: var(--text-primary);
+  }
+
+  .done-btn {
+    min-block-size: var(--control-sm);
+    padding: 0 var(--space-3);
+    border-radius: var(--radius-sm);
+    background: var(--accent-soft);
+    color: var(--accent-text);
+    font-size: var(--text-13);
+    font-weight: var(--weight-semibold);
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -1206,7 +1260,7 @@ a:focus-visible {
     align-items: center;
     justify-content: space-between;
     gap: var(--space-2);
-    font-size: var(--text-sm);
+    font-size: var(--text-13);
     font-weight: var(--weight-medium);
     color: var(--text-secondary);
   }

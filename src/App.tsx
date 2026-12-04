@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   ArrowUpDown,
@@ -29,6 +29,7 @@ export function App() {
   const [routeFilter, setRouteFilter] = useState<RouteId | 'all'>('all');
   const [guideOpen, setGuideOpen] = useState<boolean>(false);
   const [mobileExpanded, setMobileExpanded] = useState<boolean>(true);
+  const [searchFocused, setSearchFocused] = useState<boolean>(false);
 
   const [userLocation, setUserLocation] = useState<LatLngPoint | null>(null);
   const [originIsUserLocation, setOriginIsUserLocation] = useState<boolean>(false);
@@ -36,6 +37,43 @@ export function App() {
   const [locating, setLocating] = useState<boolean>(false);
 
   const swipeStartYRef = useRef<number | null>(null);
+  const blurTimerRef = useRef<number | null>(null);
+
+  // Track exact visualViewport dimensions so iOS Safari keyboard leaves zero black gap
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+
+    const syncViewport = () => {
+      const rootStyle = document.documentElement.style;
+      rootStyle.setProperty('--vvh', `${Math.round(vv.height)}px`);
+      rootStyle.setProperty('--vvt', `${Math.round(vv.offsetTop)}px`);
+    };
+
+    syncViewport();
+    vv.addEventListener('resize', syncViewport);
+    vv.addEventListener('scroll', syncViewport);
+
+    return () => {
+      vv.removeEventListener('resize', syncViewport);
+      vv.removeEventListener('scroll', syncViewport);
+    };
+  }, []);
+
+  const handleSearchFocusChange = (focused: boolean) => {
+    if (blurTimerRef.current !== null) {
+      window.clearTimeout(blurTimerRef.current);
+      blurTimerRef.current = null;
+    }
+    if (focused) {
+      setSearchFocused(true);
+      setMobileExpanded(true);
+    } else {
+      blurTimerRef.current = window.setTimeout(() => {
+        setSearchFocused(false);
+      }, 100);
+    }
+  };
 
   const plans = useMemo(() => {
     if (!originId || !destinationId || originId === destinationId) {
@@ -111,18 +149,22 @@ export function App() {
 
   return (
     <div className="app-shell">
-      <header className="mobile-topbar">
-        <div>
-          <h1 className="brand-title">UP Diliman Jeep</h1>
-          <p className="brand-sub">6:00 AM - 10:00 PM</p>
-        </div>
-        <button type="button" className="ghost-btn" onClick={() => setGuideOpen(true)}>
-          <BookOpen size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
-          <span>Routes</span>
-        </button>
-      </header>
+      {!searchFocused && (
+        <header className="mobile-topbar">
+          <div>
+            <h1 className="brand-title">UP Diliman Jeep</h1>
+            <p className="brand-sub">6:00 AM - 10:00 PM</p>
+          </div>
+          <button type="button" className="ghost-btn" onClick={() => setGuideOpen(true)}>
+            <BookOpen size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
+            <span>Routes</span>
+          </button>
+        </header>
+      )}
 
-      <aside className={`planner-panel${mobileExpanded ? '' : ' is-collapsed'}`}>
+      <aside
+        className={`planner-panel${mobileExpanded ? '' : ' is-collapsed'}${searchFocused ? ' is-keyboard-open' : ''}`}
+      >
         <header className="panel-header">
           <div>
             <h1 className="brand-title">UP Diliman Jeep</h1>
@@ -142,10 +184,11 @@ export function App() {
         <div
           className="sheet-handle-row"
           onTouchStart={(e) => {
+            if (searchFocused) return;
             swipeStartYRef.current = e.touches[0]?.clientY ?? null;
           }}
           onTouchEnd={(e) => {
-            if (swipeStartYRef.current === null) return;
+            if (searchFocused || swipeStartYRef.current === null) return;
             const endY = e.changedTouches[0]?.clientY ?? swipeStartYRef.current;
             const deltaY = endY - swipeStartYRef.current;
             swipeStartYRef.current = null;
@@ -153,24 +196,43 @@ export function App() {
             else if (deltaY < -28) setMobileExpanded(true);
           }}
         >
-          <button
-            type="button"
-            className="sheet-toggle-btn"
-            aria-expanded={mobileExpanded}
-            onClick={() => setMobileExpanded((prev) => !prev)}
-          >
-            <span className="tabular">
-              {activePlan
-                ? `${activePlan.totalMinutes} min  ₱${isDiscounted ? activePlan.totalStudentFare : activePlan.totalRegularFare}`
-                : 'Plan campus trip'}
-            </span>
-            <span className="sheet-pill" aria-hidden="true" />
-            {mobileExpanded ? (
-              <ChevronDown size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
-            ) : (
-              <ChevronUp size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
-            )}
-          </button>
+          {searchFocused ? (
+            <div className="keyboard-bar">
+              <span className="keyboard-bar-title">Choose campus stop</span>
+              <button
+                type="button"
+                className="done-btn"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  setSearchFocused(false);
+                  if (document.activeElement instanceof HTMLElement) {
+                    document.activeElement.blur();
+                  }
+                }}
+              >
+                Done
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              className="sheet-toggle-btn"
+              aria-expanded={mobileExpanded}
+              onClick={() => setMobileExpanded((prev) => !prev)}
+            >
+              <span className="tabular">
+                {activePlan
+                  ? `${activePlan.totalMinutes} min  ₱${isDiscounted ? activePlan.totalStudentFare : activePlan.totalRegularFare}`
+                  : 'Plan campus trip'}
+              </span>
+              <span className="sheet-pill" aria-hidden="true" />
+              {mobileExpanded ? (
+                <ChevronDown size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
+              ) : (
+                <ChevronUp size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
+              )}
+            </button>
+          )}
         </div>
 
         <div className="panel-scroll">
@@ -191,8 +253,9 @@ export function App() {
                 <div className="route-inputs">
                   <StopCombobox
                     label="Starting point"
-                    placeholder="Where are you? (e.g. DiliMall, Philcoa)"
+                    placeholder="Where are you? (e.g. DiliMall)"
                     valueId={originId}
+                    onFocusChange={handleSearchFocusChange}
                     onChange={(id) => {
                       setOriginId(id);
                       setOriginIsUserLocation(false);
@@ -202,8 +265,9 @@ export function App() {
 
                   <StopCombobox
                     label="Destination"
-                    placeholder="Where to? (e.g. Sunken Garden, Palma)"
+                    placeholder="Where to? (e.g. Sunken Garden)"
                     valueId={destinationId}
+                    onFocusChange={handleSearchFocusChange}
                     onChange={(id) => {
                       setDestinationId(id);
                       setSelectedPlanId('');

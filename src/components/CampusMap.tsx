@@ -109,14 +109,24 @@ export function CampusMap({
 
     L.control.zoom({ position: 'topright' }).addTo(map);
 
-    L.tileLayer(
-      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{x}/{y}',
+    const tileLayer = L.tileLayer(
+      'https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png',
       {
-        attribution: 'Tiles &copy; Esri OpenStreetMap contributors',
-        maxNativeZoom: 16,
+        subdomains: 'abc',
+        attribution: '&copy; OpenStreetMap contributors, Humanitarian style',
         maxZoom: 19,
       },
     ).addTo(map);
+
+    let tileErrors = 0;
+    let switchedFallback = false;
+    tileLayer.on('tileerror', () => {
+      tileErrors += 1;
+      if (tileErrors >= 3 && !switchedFallback) {
+        switchedFallback = true;
+        tileLayer.setUrl('https://tile.openstreetmap.org/{z}/{x}/{y}.png');
+      }
+    });
 
     routeLayerRef.current = L.layerGroup().addTo(map);
     userLayerRef.current = L.layerGroup().addTo(map);

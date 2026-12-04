@@ -8,6 +8,7 @@ interface StopComboboxProps {
   placeholder: string;
   valueId: string;
   onChange: (stopId: string) => void;
+  onFocusChange?: (focused: boolean) => void;
 }
 
 function matchesQuery(stop: Stop, query: string): boolean {
@@ -24,6 +25,7 @@ export function StopCombobox({
   placeholder,
   valueId,
   onChange,
+  onFocusChange,
 }: StopComboboxProps) {
   const inputId = useId();
   const listId = useId();
@@ -46,6 +48,8 @@ export function StopCombobox({
     setQuery('');
     setIsOpen(false);
     setActiveIndex(0);
+    onFocusChange?.(false);
+    inputRef.current?.blur();
   };
 
   const handleClear = () => {
@@ -84,9 +88,13 @@ export function StopCombobox({
             setQuery('');
             setIsOpen(true);
             setActiveIndex(0);
+            onFocusChange?.(true);
           }}
           onBlur={() => {
-            window.setTimeout(() => setIsOpen(false), 140);
+            window.setTimeout(() => {
+              setIsOpen(false);
+              onFocusChange?.(false);
+            }, 140);
           }}
           onChange={(e) => {
             setQuery(e.target.value);
@@ -117,6 +125,8 @@ export function StopCombobox({
               }
             } else if (e.key === 'Escape') {
               setIsOpen(false);
+              onFocusChange?.(false);
+              inputRef.current?.blur();
             }
           }}
         />
@@ -125,6 +135,7 @@ export function StopCombobox({
             type="button"
             className="clear-btn"
             aria-label={`Clear ${label.toLowerCase()}`}
+            onMouseDown={(e) => e.preventDefault()}
             onClick={handleClear}
           >
             <X size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
