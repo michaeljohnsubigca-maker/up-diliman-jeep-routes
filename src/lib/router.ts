@@ -1,3 +1,4 @@
+import { getSegmentPath } from '../data/roadGeometry';
 import {
   JEEP_ROUTES,
   ROUTE_BY_ID,
@@ -22,6 +23,7 @@ export interface JeepLeg {
   from: Stop;
   to: Stop;
   stops: Stop[];
+  path: [number, number][];
   distanceMeters: number;
   minutes: number;
   regularFare: number;
@@ -46,14 +48,14 @@ const CAMPUS_JEEP_SPEED_M_PER_MIN = 260;
 const ARTERIAL_JEEP_SPEED_M_PER_MIN = 350;
 const BOARDING_WAIT_MINUTES = 3;
 const STOP_DWELL_MINUTES = 0.25;
-const MAX_ACCESS_WALK_METERS = 380;
+const MAX_ACCESS_WALK_METERS = 500;
 const MAX_DIRECT_WALK_METERS = 1300;
 
 const ARTERIAL_STOP_IDS = new Set(['sm-north', 'philcoa', 'lrt-katipunan', 'uptc']);
 
 export function haversineMeters(
-  a: Pick<Stop, 'lat' | 'lng'>,
-  b: Pick<Stop, 'lat' | 'lng'>,
+  a: { lat: number; lng: number },
+  b: { lat: number; lng: number },
 ): number {
   const R = 6371000;
   const toRad = (deg: number) => (deg * Math.PI) / 180;
@@ -65,6 +67,38 @@ export function haversineMeters(
   const sinDLng = Math.sin(dLng / 2);
   const h = sinDLat * sinDLat + Math.cos(lat1) * Math.cos(lat2) * sinDLng * sinDLng;
   return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+function stitchRoadSegments(stopSequence: Stop[]): [number, number][] {
+  const stitched: [number, number][] = [];
+  for (let i = 0; i < stopSequence.length - 1; i++) {
+    const a = stopSequence[i];
+    const b = stopSequence[i + 1];
+    const seg = getSegmentPath(a.id, b.id, [a.lat, a.lng], [b.lat, b.lng]);
+    for (let j = 0; j < seg.length; j++) {
+      const pt = seg[j];
+      const prev = stitched[stitched.length - 1];
+      if (!prev || prev[0] !== pt[0] || prev[1] !== pt[1]) {
+        stitched.push(pt);
+      }
+    }
+  }
+  return stitched;
+}
+
+export function pathLengthMeters(coords: [number, number][]): number {
+  let total = 0;
+  for (let i = 0; i < coords.length - 1; i++) {
+    total += haversineMeters(
+      { lat: coords[i][0], lng: coords[i][1] },
+      { lat: coords[i + 1][0], lng: coords[i + 1][1] },
+    );
+  }
+  return total;
+}
+
+export function getJeepLegPath(stops: Stop[]): [number, number][] {
+  return stitchRoadSegments(stops);
 }
 
 export function findNearestStop(lat: number, lng: number): { stop: Stop; distanceMeters: number } {
@@ -112,7 +146,6 @@ function segmentJeepSlices(route: JeepRoute, fromId: string, toId: string): Stop
       slices.push(ids.slice(endIdx, startIdx + 1).reverse());
     }
   } else {
-    // entry-loop-exit: a stop like philcoa or ncpag may appear at start and end
     const startIndices: number[] = [];
     const endIndices: number[] = [];
     ids.forEach((id, idx) => {
@@ -132,13 +165,15 @@ function segmentJeepSlices(route: JeepRoute, fromId: string, toId: string): Stop
 }
 
 function buildJeepLeg(route: JeepRoute, stops: Stop[]): JeepLeg {
+  const path = getJeepLegPath(stops);
   let distanceMeters = 0;
   let minutes = BOARDING_WAIT_MINUTES + Math.max(0, stops.length - 2) * STOP_DWELL_MINUTES;
 
   for (let i = 0; i < stops.length - 1; i++) {
     const a = stops[i];
     const b = stops[i + 1];
-    const segDist = haversineMeters(a, b);
+    const segCoords = getSegmentPath(a.id, b.id, [a.lat, a.lng], [b.lat, b.lng]);
+    const segDist = pathLengthMeters(segCoords);
     distanceMeters += segDist;
     const isArterial = ARTERIAL_STOP_IDS.has(a.id) || ARTERIAL_STOP_IDS.has(b.id);
     minutes += segDist / (isArterial ? ARTERIAL_JEEP_SPEED_M_PER_MIN : CAMPUS_JEEP_SPEED_M_PER_MIN);
@@ -160,6 +195,7 @@ function buildJeepLeg(route: JeepRoute, stops: Stop[]): JeepLeg {
     from: stops[0],
     to: stops[stops.length - 1],
     stops,
+    path,
     distanceMeters: Math.round(distanceMeters),
     minutes: Math.max(3, Math.round(minutes)),
     regularFare,
@@ -237,13 +273,11 @@ export function findRoutes(originId: string, destinationId: string): JourneyPlan
   const candidates: JourneyPlan[] = [];
   const directDist = haversineMeters(origin, destination);
 
-  // 1. Direct walk when reasonable
   if (directDist <= MAX_DIRECT_WALK_METERS) {
     const walk = makeWalkLeg(origin, destination);
     if (walk) candidates.push(summarizePlan([walk], 'Walk'));
   }
 
-  // 2. Single-jeep candidates (with optional short access walk <= 380m at either end)
   for (const route of JEEP_ROUTES) {
     const boardOptions = stopsWithinWalk(origin, route, MAX_ACCESS_WALK_METERS);
     const alightOptions = stopsWithinWalk(destination, route, MAX_ACCESS_WALK_METERS);
@@ -275,14 +309,12 @@ export function findRoutes(originId: string, destinationId: string): JourneyPlan
     }
   }
 
-  // 3. One-transfer candidates (e.g., Katipunan <-> GT-Toyota <-> Ikot/Philcoa, or Philcoa <-> Ikot)
   for (const r1 of JEEP_ROUTES) {
     const boardOptions = stopsWithinWalk(origin, r1, MAX_ACCESS_WALK_METERS);
     if (boardOptions.length === 0) continue;
 
     for (const r2 of JEEP_ROUTES) {
       if (r1.id === r2.id) continue;
-      // Avoid redundant Philcoa <-> SM North transfers since they share the same campus loop
       if (
         (r1.id === 'philcoa' && r2.id === 'sm-north') ||
         (r1.id === 'sm-north' && r2.id === 'philcoa')
@@ -342,11 +374,9 @@ export function findRoutes(originId: string, destinationId: string): JourneyPlan
     }
   }
 
-  // Deduplicate identical route combinations & suppress pointless transfers when a direct jeep already exists on the same first/last leg
   const hasDirectJeep = candidates.some((p) => p.transfers === 0 && p.legs.some((l) => l.type === 'jeep'));
   const filtered = candidates.filter((plan) => {
     if (hasDirectJeep && plan.transfers > 0) {
-      // Only keep a transfer if it is meaningfully faster (>= 3 min faster) than the best direct jeep
       const fastestDirect = Math.min(
         ...candidates
           .filter((c) => c.transfers === 0 && c.legs.some((l) => l.type === 'jeep'))
@@ -357,7 +387,6 @@ export function findRoutes(originId: string, destinationId: string): JourneyPlan
     return true;
   });
 
-  // Deduplicate by route signature (e.g. avoid showing both Philcoa and SM North if riding purely inside campus unless needed, or keep distinct routes)
   const seen = new Set<string>();
   const unique: JourneyPlan[] = [];
   filtered.sort((a, b) => {
@@ -385,12 +414,11 @@ export function findRoutes(originId: string, destinationId: string): JourneyPlan
 
 export function getRoutePolylineCoords(routeId: RouteId): [number, number][] {
   const route = ROUTE_BY_ID[routeId];
-  const coords = route.stopIds
+  const stops = route.stopIds
     .map((id) => STOP_BY_ID[id])
-    .filter((s): s is Stop => Boolean(s))
-    .map((s): [number, number] => [s.lat, s.lng]);
-  if (route.kind === 'loop' && coords.length > 0) {
-    coords.push(coords[0]);
+    .filter((s): s is Stop => Boolean(s));
+  if (route.kind === 'loop' && stops.length > 0) {
+    stops.push(stops[0]);
   }
-  return coords;
+  return stitchRoadSegments(stops);
 }

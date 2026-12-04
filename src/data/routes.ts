@@ -1,6 +1,12 @@
 export type RouteId = 'ikot' | 'philcoa' | 'sm-north' | 'katipunan';
 
-export type StopZone = 'Campus' | 'Academic Oval' | 'Dorms' | 'Science & Engg' | 'Gate & Terminal';
+export type StopZone =
+  | 'Hangouts'
+  | 'Academic Oval'
+  | 'Dorms'
+  | 'Science & Engg'
+  | 'Campus'
+  | 'Gate & Terminal';
 
 export interface Stop {
   id: string;
@@ -10,6 +16,9 @@ export interface Stop {
   zone: StopZone;
   lat: number;
   lng: number;
+  /** Optional curbside road point for vehicle routing when the landmark sits off-street */
+  roadLat?: number;
+  roadLng?: number;
 }
 
 export interface JeepRoute {
@@ -36,8 +45,8 @@ export const STOPS: Stop[] = [
     shortName: 'SM North EDSA',
     aliases: ['SM North', 'Trinoma', 'EDSA', 'North Ave'],
     zone: 'Gate & Terminal',
-    lat: 14.65709,
-    lng: 121.03132,
+    lat: 14.65653,
+    lng: 121.03152,
   },
   {
     id: 'philcoa',
@@ -45,8 +54,8 @@ export const STOPS: Stop[] = [
     shortName: 'Philcoa',
     aliases: ['Commonwealth', 'Uncle Johns', 'TechnoHub'],
     zone: 'Gate & Terminal',
-    lat: 14.65409,
-    lng: 121.0529,
+    lat: 14.65412,
+    lng: 121.05285,
   },
   {
     id: 'lrt-katipunan',
@@ -54,8 +63,8 @@ export const STOPS: Stop[] = [
     shortName: 'LRT-2 Katipunan',
     aliases: ['Katipunan Station', 'Aurora Blvd', 'Katipunan Terminal', '7/11 Katipunan'],
     zone: 'Gate & Terminal',
-    lat: 14.63075,
-    lng: 121.07267,
+    lat: 14.63095,
+    lng: 121.07368,
   },
   {
     id: 'uptc',
@@ -63,16 +72,16 @@ export const STOPS: Stop[] = [
     shortName: 'UP Town Center',
     aliases: ['UPTC', 'Ayala Malls', 'Katipunan Ave'],
     zone: 'Gate & Terminal',
-    lat: 14.65009,
-    lng: 121.07582,
+    lat: 14.65025,
+    lng: 121.07448,
   },
   {
     id: 'ncpag',
     name: 'NCPAG / University Ave Gate',
-    shortName: 'University Ave / NCPAG',
+    shortName: 'University Ave',
     aliases: ['UP Gate', 'University Avenue', 'ISSI', 'Solair', 'VTC'],
     zone: 'Gate & Terminal',
-    lat: 14.65498,
+    lat: 14.65478,
     lng: 121.0604,
   },
   {
@@ -81,11 +90,121 @@ export const STOPS: Stop[] = [
     shortName: 'GT-Toyota Asian Center',
     aliases: ['Asian Center', 'Magsaysay Portal', 'Tandang Sora', 'Katipunan Gate'],
     zone: 'Gate & Terminal',
-    lat: 14.65717,
-    lng: 121.07368,
+    lat: 14.65756,
+    lng: 121.07379,
   },
 
-  // South / West Entrance & Arts / Sports
+  // Popular Secondary Spots & Hangouts
+  {
+    id: 'dilimall',
+    name: 'DiliMall',
+    shortName: 'DiliMall',
+    aliases: ['Diliman Mall', 'Shopping Center', 'Handyman', 'Mall', 'Kainan'],
+    zone: 'Hangouts',
+    lat: 14.65964,
+    lng: 121.06923,
+  },
+  {
+    id: 'area-2',
+    name: 'Area 2 Food Area (J.P. Laurel)',
+    shortName: 'Area 2 Food Area',
+    aliases: ['Area 2', 'Kainan', 'Iskomai', 'Lutong Bahay', 'Jings', 'Food'],
+    zone: 'Hangouts',
+    lat: 14.6609,
+    lng: 121.06776,
+  },
+  {
+    id: 'old-sc',
+    name: 'UP Shopping Center (Old SC)',
+    shortName: 'UP Shopping Center',
+    aliases: ['SC', 'Photocopy', 'Printing', 'Laurel Ave'],
+    zone: 'Hangouts',
+    lat: 14.65963,
+    lng: 121.06982,
+  },
+  {
+    id: 'sunken-garden',
+    name: 'Sunken Garden',
+    shortName: 'Sunken Garden',
+    aliases: ['Academic Oval', 'UP Fair', 'Jogging', 'Field', 'Oval'],
+    zone: 'Hangouts',
+    lat: 14.65486,
+    lng: 121.0725,
+  },
+  {
+    id: 'up-lagoon',
+    name: 'UP Lagoon',
+    shortName: 'UP Lagoon',
+    aliases: ['Lagoon', 'Fishball', 'Kiosks', 'Snacks'],
+    zone: 'Hangouts',
+    lat: 14.65493,
+    lng: 121.0674,
+  },
+  {
+    id: 'carillon',
+    name: 'UP Carillon Tower & Plaza',
+    shortName: 'Carillon Plaza',
+    aliases: ['Carillon', 'Bell Tower', 'Osmena Ave'],
+    zone: 'Hangouts',
+    lat: 14.6566,
+    lng: 121.06655,
+  },
+  {
+    id: 'oblation-plaza',
+    name: 'UP Oblation Plaza',
+    shortName: 'Oblation Plaza',
+    aliases: ['Oble', 'Oblation', 'Quezon Hall Front'],
+    zone: 'Hangouts',
+    lat: 14.65492,
+    lng: 121.06488,
+  },
+  {
+    id: 'amphitheater',
+    name: 'University Amphitheater',
+    shortName: 'University Amphitheater',
+    aliases: ['Amphitheater', 'Graduation'],
+    zone: 'Hangouts',
+    lat: 14.65499,
+    lng: 121.06588,
+  },
+  {
+    id: 'football-pitch',
+    name: 'UP Football Pitch & Track Oval',
+    shortName: 'UP Track & Football',
+    aliases: ['Track Oval', 'Football Field', 'CHK Oval', 'Jogging'],
+    zone: 'Hangouts',
+    lat: 14.65965,
+    lng: 121.06573,
+  },
+  {
+    id: 'up-pool',
+    name: 'UP Swimming Pool',
+    shortName: 'UP Swimming Pool',
+    aliases: ['Swimming Pool', 'Laurel Ave'],
+    zone: 'Hangouts',
+    lat: 14.6592,
+    lng: 121.07203,
+  },
+  {
+    id: 'up-tennis',
+    name: 'UP Tennis Club',
+    shortName: 'UP Tennis Club',
+    aliases: ['Tennis Courts', 'Osmena Ave'],
+    zone: 'Hangouts',
+    lat: 14.65644,
+    lng: 121.06774,
+  },
+  {
+    id: 'beta-way',
+    name: 'Beta Way',
+    shortName: 'Beta Way',
+    aliases: ['Walkway', 'Main Lib', 'AS', 'Gonzales Hall'],
+    zone: 'Hangouts',
+    lat: 14.65611,
+    lng: 121.06975,
+  },
+
+  // West Entrance, CHK & Mass Comm
   {
     id: 'surp',
     name: 'SURP (Urban & Regional Planning)',
@@ -93,16 +212,16 @@ export const STOPS: Stop[] = [
     aliases: ['School of Urban and Regional Planning', 'Jacinto St', 'VTC', 'Solair'],
     zone: 'Campus',
     lat: 14.65696,
-    lng: 121.0628,
+    lng: 121.06236,
   },
   {
     id: 'chk',
     name: 'CHK / UP Gymnasium',
     shortName: 'CHK / Gym',
-    aliases: ['College of Human Kinetics', 'Ylanan', 'Track Oval', 'Baseball Field'],
+    aliases: ['College of Human Kinetics', 'Ylanan', 'Baseball Field'],
     zone: 'Campus',
-    lat: 14.65903,
-    lng: 121.06322,
+    lat: 14.65769,
+    lng: 121.06236,
   },
   {
     id: 'cswcd-dmst',
@@ -110,8 +229,8 @@ export const STOPS: Stop[] = [
     shortName: 'CSWCD / DMST',
     aliases: ['Social Work', 'ROTC', 'Vanguard'],
     zone: 'Campus',
-    lat: 14.6560,
-    lng: 121.0635,
+    lat: 14.65758,
+    lng: 121.0637,
   },
   {
     id: 'cmc',
@@ -119,8 +238,8 @@ export const STOPS: Stop[] = [
     shortName: 'CMC / Plaridel',
     aliases: ['Mass Comm', 'Plaridel Hall', 'College of Mass Communication', 'CWGS'],
     zone: 'Campus',
-    lat: 14.65669,
-    lng: 121.06447,
+    lat: 14.65758,
+    lng: 121.0648,
   },
   {
     id: 'quezon-hall',
@@ -128,8 +247,8 @@ export const STOPS: Stop[] = [
     shortName: 'Quezon Hall',
     aliases: ['Oblation', 'Oble', 'Admin', 'Chancellor'],
     zone: 'Academic Oval',
-    lat: 14.6538,
-    lng: 121.06534,
+    lat: 14.65482,
+    lng: 121.06431,
   },
   {
     id: 'cmu',
@@ -137,8 +256,8 @@ export const STOPS: Stop[] = [
     shortName: 'College of Music',
     aliases: ['CMu', 'Abelardo Hall', 'AUPWU'],
     zone: 'Academic Oval',
-    lat: 14.6563,
-    lng: 121.06518,
+    lat: 14.65593,
+    lng: 121.06475,
   },
   {
     id: 'university-theater',
@@ -146,8 +265,8 @@ export const STOPS: Stop[] = [
     shortName: 'University Theater',
     aliases: ['Villamor Hall', 'Theater', 'Fonacier Hall'],
     zone: 'Academic Oval',
-    lat: 14.65614,
-    lng: 121.06587,
+    lat: 14.6561,
+    lng: 121.0658,
   },
   {
     id: 'bahay-ng-alumni',
@@ -155,8 +274,8 @@ export const STOPS: Stop[] = [
     shortName: 'Bahay ng Alumni',
     aliases: ['Alumni Center', 'Fonacier'],
     zone: 'Academic Oval',
-    lat: 14.65798,
-    lng: 121.06661,
+    lat: 14.65758,
+    lng: 121.0666,
   },
   {
     id: 'gimenez-upfi',
@@ -164,19 +283,19 @@ export const STOPS: Stop[] = [
     shortName: 'Gimenez / UPFI',
     aliases: ['Gimenez Gallery', 'UP Film Institute', 'Cine Adarna', 'IBG KAL', 'EpChi'],
     zone: 'Academic Oval',
-    lat: 14.6572,
-    lng: 121.06796,
+    lat: 14.65756,
+    lng: 121.06795,
   },
 
-  // Dorms & Health Service
+  // Dorms & Health Service (Curbside on A. Roces & Laurel Ave)
   {
     id: 'molave-sanggumay',
     name: 'Molave / Sanggumay Residence Hall',
     shortName: 'Molave / Sanggumay',
     aliases: ['Molave RH', 'Sanggumay RH'],
     zone: 'Dorms',
-    lat: 14.65771,
-    lng: 121.06853,
+    lat: 14.65755,
+    lng: 121.06857,
   },
   {
     id: 'kalayaan-yakal',
@@ -184,26 +303,26 @@ export const STOPS: Stop[] = [
     shortName: 'Kalayaan / Yakal',
     aliases: ['Kalayaan RH', 'Yakal RH', 'IBG-KAL', 'Freshie Dorm'],
     zone: 'Dorms',
-    lat: 14.65886,
-    lng: 121.06849,
+    lat: 14.65942,
+    lng: 121.06854,
   },
   {
     id: 'acacia-ipil',
     name: 'Acacia / Ipil Residence Hall',
     shortName: 'Acacia / Ipil',
-    aliases: ['Acacia RH', 'Ipil RH', 'Area 2'],
+    aliases: ['Acacia RH', 'Ipil RH'],
     zone: 'Dorms',
-    lat: 14.65862,
-    lng: 121.0703,
+    lat: 14.65943,
+    lng: 121.07047,
   },
   {
     id: 'uhs-phs',
     name: 'UP Health Service / Parish of the Holy Sacrifice',
     shortName: 'UHS / Church',
-    aliases: ['Infirmary', 'UHS', 'PHS', 'UPRI', 'Church of the Holy Sacrifice', 'Shopping Center'],
+    aliases: ['Infirmary', 'UHS', 'PHS', 'UPRI', 'Church of the Holy Sacrifice'],
     zone: 'Dorms',
-    lat: 14.6594,
-    lng: 121.0710,
+    lat: 14.65944,
+    lng: 121.07161,
   },
   {
     id: 'atencio-ic',
@@ -211,18 +330,18 @@ export const STOPS: Stop[] = [
     shortName: 'International Center',
     aliases: ['Ilang-Ilang RH', 'Atencio Libunao', 'CRL', 'Magsaysay'],
     zone: 'Dorms',
-    lat: 14.65828,
-    lng: 121.0733,
+    lat: 14.65755,
+    lng: 121.0729,
   },
 
-  // North & East Academic Oval
+  // North & East Academic Oval (Curbside on Osmena Ave, M. Roxas Ave, Quirino Ave)
   {
     id: 'malcolm-law',
     name: 'Malcolm Hall (College of Law) / IIS',
     shortName: 'Malcolm Hall (Law)',
-    aliases: ['UP Law', 'IIS', 'Gonzales Hall', 'Main Library'],
+    aliases: ['UP Law', 'IIS', 'Gonzales Hall', 'Main Library', 'Bocobo Hall'],
     zone: 'Academic Oval',
-    lat: 14.65659,
+    lat: 14.65615,
     lng: 121.07213,
   },
   {
@@ -231,8 +350,8 @@ export const STOPS: Stop[] = [
     shortName: 'Econ / VSB',
     aliases: ['UPSE', 'CBA', 'Virata School of Business', 'Business Ad', 'SUB'],
     zone: 'Academic Oval',
-    lat: 14.65545,
-    lng: 121.07332,
+    lat: 14.65571,
+    lng: 121.07308,
   },
   {
     id: 'vinzons',
@@ -240,8 +359,8 @@ export const STOPS: Stop[] = [
     shortName: 'Vinzons Hall',
     aliases: ['Student Center', 'USC', 'Tambayan'],
     zone: 'Academic Oval',
-    lat: 14.6544,
-    lng: 121.0731,
+    lat: 14.65405,
+    lng: 121.07285,
   },
   {
     id: 'benitez-upis',
@@ -249,7 +368,7 @@ export const STOPS: Stop[] = [
     shortName: 'Benitez / UPIS',
     aliases: ['College of Education', 'EDUK', 'UP Integrated School', 'Benton', 'Lagmay', 'SLIS'],
     zone: 'Academic Oval',
-    lat: 14.65386,
+    lat: 14.65391,
     lng: 121.07137,
   },
   {
@@ -258,7 +377,7 @@ export const STOPS: Stop[] = [
     shortName: 'Palma Hall (AS)',
     aliases: ['AS', 'CSSP', 'Palma Hall Pavilions', 'Kamia RH', 'Sampaguita RH'],
     zone: 'Academic Oval',
-    lat: 14.65287,
+    lat: 14.65388,
     lng: 121.06986,
   },
   {
@@ -267,8 +386,8 @@ export const STOPS: Stop[] = [
     shortName: 'NSRI / Stat / ITDC',
     aliases: ['School of Statistics', 'Stat', 'ITDC', 'DCS', 'MSI', 'KAL FC'],
     zone: 'Academic Oval',
-    lat: 14.65175,
-    lng: 121.0681,
+    lat: 14.65249,
+    lng: 121.06864,
   },
   {
     id: 'vargas-our',
@@ -276,11 +395,11 @@ export const STOPS: Stop[] = [
     shortName: 'Vargas / OUR',
     aliases: ['Registrar', 'OAd', 'UPDP', 'OCA', 'KAL'],
     zone: 'Academic Oval',
-    lat: 14.6526,
+    lat: 14.6521,
     lng: 121.0659,
   },
 
-  // South Campus & Science / Engineering Complex
+  // South Campus & Science / Engineering Complex (Curbside on E. Jacinto, CP Garcia, Velasquez)
   {
     id: 'gyudfood-cfa',
     name: 'GyudFood / Fine Arts (CFA) / Archeology',
@@ -288,7 +407,7 @@ export const STOPS: Stop[] = [
     aliases: ['College of Fine Arts', 'Bartlett Hall', 'Archeology', 'UP Food Hub'],
     zone: 'Campus',
     lat: 14.65185,
-    lng: 121.06245,
+    lng: 121.06233,
   },
   {
     id: 'centennial-rh',
@@ -296,8 +415,8 @@ export const STOPS: Stop[] = [
     shortName: 'Centennial RH',
     aliases: ['Centennial Dorm', 'Krus na Ligas', 'KNL'],
     zone: 'Dorms',
-    lat: 14.64767,
-    lng: 121.06265,
+    lat: 14.64761,
+    lng: 121.06233,
   },
   {
     id: 'ice-compound',
@@ -305,7 +424,7 @@ export const STOPS: Stop[] = [
     shortName: 'ICE Compound',
     aliases: ['Institute of Civil Engineering', 'Civil Engg', 'KNL', 'Arki', 'PAUWDC', 'NCES'],
     zone: 'Science & Engg',
-    lat: 14.64862,
+    lat: 14.6473,
     lng: 121.06635,
   },
   {
@@ -314,8 +433,8 @@ export const STOPS: Stop[] = [
     shortName: 'AECH / EEEI',
     aliases: ['Eng Lib 2', 'Melchor', 'Computer Science', 'DCS', 'Electrical', 'DChe', 'DMME'],
     zone: 'Science & Engg',
-    lat: 14.64905,
-    lng: 121.06846,
+    lat: 14.64875,
+    lng: 121.06888,
   },
   {
     id: 'cs-nigs',
@@ -323,8 +442,8 @@ export const STOPS: Stop[] = [
     shortName: 'CS Lib / NIGS',
     aliases: ['National Science Complex', 'CS Amphitheater', 'IMath', 'NIP', 'IC', 'Geology'],
     zone: 'Science & Engg',
-    lat: 14.6491,
-    lng: 121.0706,
+    lat: 14.65041,
+    lng: 121.07124,
   },
 ];
 
@@ -482,8 +601,8 @@ export interface QuickPreset {
 }
 
 export const QUICK_PRESETS: QuickPreset[] = [
-  { label: 'Philcoa to Palma Hall', originId: 'philcoa', destinationId: 'palma-hall' },
-  { label: 'UPTC to ICE Compound', originId: 'uptc', destinationId: 'ice-compound' },
-  { label: 'Quezon Hall to Centennial RH', originId: 'quezon-hall', destinationId: 'centennial-rh' },
-  { label: 'SM North to Econ / VSB', originId: 'sm-north', destinationId: 'econ-vsb' },
+  { label: 'Philcoa to Sunken Garden', originId: 'philcoa', destinationId: 'sunken-garden' },
+  { label: 'Area 2 Food Area to ICE Compound', originId: 'area-2', destinationId: 'ice-compound' },
+  { label: 'UP Town Center to DiliMall', originId: 'uptc', destinationId: 'dilimall' },
+  { label: 'SM North to UP Lagoon', originId: 'sm-north', destinationId: 'up-lagoon' },
 ];

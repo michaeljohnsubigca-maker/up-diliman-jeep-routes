@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findNearestStop, findRoutes } from './router';
+import { findNearestStop, findRoutes, getRoutePolylineCoords } from './router';
 
 describe('UP Diliman jeep routing engine', () => {
   it('returns empty when origin and destination are identical or unknown', () => {
@@ -58,13 +58,39 @@ describe('UP Diliman jeep routing engine', () => {
     expect(transferPlan?.totalRegularFare).toBe(26);
   });
 
+  it('routes to secondary hangout spots like Sunken Garden, Area 2 Food Area, DiliMall, and UP Lagoon', () => {
+    const sunken = findRoutes('philcoa', 'sunken-garden');
+    const area2 = findRoutes('area-2', 'ice-compound');
+    const dilimall = findRoutes('uptc', 'dilimall');
+    const lagoon = findRoutes('sm-north', 'up-lagoon');
+
+    expect(sunken.some((p) => p.legs.some((l) => l.type === 'jeep'))).toBe(true);
+    expect(area2.some((p) => p.legs.some((l) => l.type === 'jeep' && l.route.id === 'ikot'))).toBe(
+      true,
+    );
+    expect(dilimall.some((p) => p.legs.some((l) => l.type === 'jeep'))).toBe(true);
+    expect(lagoon.some((p) => p.legs.some((l) => l.type === 'jeep' && l.route.id === 'sm-north'))).toBe(
+      true,
+    );
+  });
+
+  it('returns multi-point road-snapped polyline geometry for jeep legs and route overviews', () => {
+    const plans = findRoutes('philcoa', 'sunken-garden');
+    const jeepLeg = plans[0]?.legs.find((l) => l.type === 'jeep');
+    expect(jeepLeg?.type).toBe('jeep');
+    if (jeepLeg?.type === 'jeep') {
+      expect(jeepLeg.path.length).toBeGreaterThan(jeepLeg.stops.length * 3);
+    }
+    expect(getRoutePolylineCoords('ikot').length).toBeGreaterThan(150);
+  });
+
   it('recommends walking for short adjacent campus hops', () => {
     const plans = findRoutes('palma-hall', 'benitez-upis');
     expect(plans.some((p) => p.badge === 'Walk')).toBe(true);
   });
 
   it('finds the nearest landmark from GPS coordinates', () => {
-    const nearest = findNearestStop(14.653, 121.0698);
+    const nearest = findNearestStop(14.6539, 121.0699);
     expect(nearest.stop.id).toBe('palma-hall');
     expect(nearest.distanceMeters).toBeLessThan(100);
   });

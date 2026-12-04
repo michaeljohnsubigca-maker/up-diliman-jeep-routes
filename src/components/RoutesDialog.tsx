@@ -52,11 +52,6 @@ export function RoutesDialog({ open, onClose }: RoutesDialogProps) {
         <div className="dialog-body">
           {JEEP_ROUTES.map((route) => (
             <article key={route.id} className="guide-card">
-              <div
-                className="roof-stripe"
-                style={{ backgroundColor: route.colorHex }}
-                aria-hidden="true"
-              />
               <div className="guide-card-head">
                 <h3 className="guide-card-name">{route.name}</h3>
                 <span

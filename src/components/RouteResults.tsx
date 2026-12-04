@@ -1,4 +1,6 @@
-import { ArrowRight, Bus, ChevronDown, Footprints } from 'lucide-react';
+import { ArrowRight, Bus, ChevronDown, ExternalLink, Footprints } from 'lucide-react';
+import type { Stop } from '../data/routes';
+import { buildExternalMapLinks, type LatLngPoint } from '../lib/externalMaps';
 import type { JourneyPlan } from '../lib/router';
 
 interface RouteResultsProps {
@@ -6,8 +8,10 @@ interface RouteResultsProps {
   selectedPlanId: string;
   onSelectPlan: (planId: string) => void;
   isDiscounted: boolean;
-  originName: string;
-  destinationName: string;
+  originStop: Stop;
+  destinationStop: Stop;
+  userLocation: LatLngPoint | null;
+  originIsUserLocation: boolean;
 }
 
 export function RouteResults({
@@ -15,14 +19,16 @@ export function RouteResults({
   selectedPlanId,
   onSelectPlan,
   isDiscounted,
-  originName,
-  destinationName,
+  originStop,
+  destinationStop,
+  userLocation,
+  originIsUserLocation,
 }: RouteResultsProps) {
   if (plans.length === 0) {
     return (
       <div className="section-block" aria-live="polite">
         <p className="status-note">
-          Select two different UP Diliman landmarks or terminals to calculate routes, travel time, and fare.
+          Select a starting spot and destination to calculate road-snapped jeepney routes, time, and fare.
         </p>
       </div>
     );
@@ -32,7 +38,7 @@ export function RouteResults({
     <section className="section-block" aria-label="Recommended routes">
       <div className="results-header" aria-live="polite">
         <h2 className="results-title">
-          {originName} to {destinationName}
+          {originStop.shortName} to {destinationStop.shortName}
         </h2>
         <span className="results-meta tabular">
           {plans.length} {plans.length === 1 ? 'option' : 'options'}
@@ -42,22 +48,23 @@ export function RouteResults({
       <div className="results-list">
         {plans.map((plan) => {
           const isSelected = plan.id === selectedPlanId;
-          const firstJeep = plan.legs.find((l) => l.type === 'jeep');
-          const stripeColor = firstJeep ? firstJeep.route.colorHex : '#7b7266';
           const fare = isDiscounted ? plan.totalStudentFare : plan.totalRegularFare;
           const jeepLegs = plan.legs.filter((l) => l.type === 'jeep');
+          const externalLinks = isSelected
+            ? buildExternalMapLinks(
+                originStop,
+                destinationStop,
+                plan,
+                userLocation,
+                originIsUserLocation,
+              )
+            : null;
 
           return (
             <article
               key={plan.id}
               className={`journey-card${isSelected ? ' is-selected' : ''}`}
             >
-              <div
-                className="roof-stripe"
-                style={{ backgroundColor: stripeColor }}
-                aria-hidden="true"
-              />
-
               <button
                 type="button"
                 className="journey-select-btn"
@@ -96,7 +103,7 @@ export function RouteResults({
 
                 <div className="journey-metrics">
                   <span className="metric-time tabular">{plan.totalMinutes} min</span>
-                  <span className="metric-fare mono">
+                  <span className="metric-fare tabular">
                     {fare === 0 ? 'Free' : `₱${fare}`}
                   </span>
                   <span className="metric-sub tabular">
@@ -138,6 +145,39 @@ export function RouteResults({
                   )}
                 </div>
               </button>
+
+              {externalLinks && (
+                <div className="external-maps-bar" aria-label="Open route in external maps">
+                  <span className="external-maps-label">Open in</span>
+                  <a
+                    href={externalLinks.googleMaps}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="ext-link"
+                  >
+                    <span>Google Maps</span>
+                    <ExternalLink size={12} strokeWidth={1.75} aria-hidden="true" />
+                  </a>
+                  <a
+                    href={externalLinks.appleMaps}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="ext-link"
+                  >
+                    <span>Apple Maps</span>
+                    <ExternalLink size={12} strokeWidth={1.75} aria-hidden="true" />
+                  </a>
+                  <a
+                    href={externalLinks.waze}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="ext-link"
+                  >
+                    <span>Waze</span>
+                    <ExternalLink size={12} strokeWidth={1.75} aria-hidden="true" />
+                  </a>
+                </div>
+              )}
 
               {jeepLegs.length > 0 && (
                 <details className="stops-details">

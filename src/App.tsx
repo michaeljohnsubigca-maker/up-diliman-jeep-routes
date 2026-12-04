@@ -1,5 +1,12 @@
 import { useMemo, useState } from 'react';
-import { ArrowRight, ArrowUpDown, BookOpen, Bus, ChevronDown, ChevronUp } from 'lucide-react';
+import {
+  ArrowRight,
+  ArrowUpDown,
+  BookOpen,
+  ChevronDown,
+  ChevronUp,
+  LocateFixed,
+} from 'lucide-react';
 import { CampusMap } from './components/CampusMap';
 import { RouteResults } from './components/RouteResults';
 import { RoutesDialog } from './components/RoutesDialog';
@@ -10,7 +17,8 @@ import {
   STOP_BY_ID,
   type RouteId,
 } from './data/routes';
-import { findRoutes } from './lib/router';
+import type { LatLngPoint } from './lib/externalMaps';
+import { findNearestStop, findRoutes } from './lib/router';
 
 export function App() {
   const [originId, setOriginId] = useState<string>('');
@@ -20,6 +28,11 @@ export function App() {
   const [routeFilter, setRouteFilter] = useState<RouteId | 'all'>('all');
   const [guideOpen, setGuideOpen] = useState<boolean>(false);
   const [mobileExpanded, setMobileExpanded] = useState<boolean>(true);
+
+  const [userLocation, setUserLocation] = useState<LatLngPoint | null>(null);
+  const [originIsUserLocation, setOriginIsUserLocation] = useState<boolean>(false);
+  const [locationMessage, setLocationMessage] = useState<string>('');
+  const [locating, setLocating] = useState<boolean>(false);
 
   const plans = useMemo(() => {
     if (!originId || !destinationId || originId === destinationId) {
@@ -36,17 +49,57 @@ export function App() {
   const handleSwap = () => {
     setOriginId(destinationId);
     setDestinationId(originId);
+    setOriginIsUserLocation(false);
     setSelectedPlanId('');
   };
 
   const handlePickFromMap = (role: 'origin' | 'destination', stopId: string) => {
     if (role === 'origin') {
       setOriginId(stopId);
+      setOriginIsUserLocation(false);
     } else {
       setDestinationId(stopId);
     }
     setSelectedPlanId('');
     setMobileExpanded(true);
+  };
+
+  const handleShareLocation = () => {
+    if (!navigator.geolocation) {
+      setLocationMessage('Location sharing is unavailable in this browser.');
+      return;
+    }
+    setLocating(true);
+    setLocationMessage('Detecting your current location...');
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const coords: LatLngPoint = {
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude,
+          accuracy: pos.coords.accuracy,
+        };
+        setUserLocation(coords);
+        const { stop, distanceMeters } = findNearestStop(coords.lat, coords.lng);
+        setOriginId(stop.id);
+        setOriginIsUserLocation(true);
+        setSelectedPlanId('');
+        setLocating(false);
+        setLocationMessage(
+          distanceMeters > 1500
+            ? `GPS detected (${Math.round(distanceMeters / 1000)} km away). Nearest UP stop set to ${stop.shortName}.`
+            : `Location set to nearest stop: ${stop.shortName} (${distanceMeters} m away).`,
+        );
+      },
+      (err) => {
+        setLocating(false);
+        setLocationMessage(
+          err.code === err.PERMISSION_DENIED
+            ? 'Location access denied. Allow location permission to auto-detect your stop.'
+            : 'Could not detect GPS location. Select your starting stop manually.',
+        );
+      },
+      { enableHighAccuracy: true, timeout: 10000 },
+    );
   };
 
   const originStop = originId ? STOP_BY_ID[originId] : undefined;
@@ -56,14 +109,9 @@ export function App() {
   return (
     <div className="app-shell">
       <header className="mobile-topbar">
-        <div className="brand">
-          <div className="brand-mark" aria-hidden="true">
-            <Bus size={18} strokeWidth={1.75} />
-          </div>
-          <div>
-            <h1 className="brand-title">UP Diliman Jeep Routes</h1>
-            <p className="brand-sub">6:00 AM - 10:00 PM</p>
-          </div>
+        <div>
+          <h1 className="brand-title">UP Diliman Jeep</h1>
+          <p className="brand-sub">6:00 AM - 10:00 PM</p>
         </div>
         <button type="button" className="ghost-btn" onClick={() => setGuideOpen(true)}>
           <BookOpen size={15} strokeWidth={1.5} aria-hidden="true" />
@@ -73,14 +121,9 @@ export function App() {
 
       <aside className={`planner-panel${mobileExpanded ? '' : ' is-collapsed'}`}>
         <header className="panel-header">
-          <div className="brand">
-            <div className="brand-mark" aria-hidden="true">
-              <Bus size={18} strokeWidth={1.75} />
-            </div>
-            <div>
-              <h1 className="brand-title">UP Diliman Jeep Routes</h1>
-              <p className="brand-sub">Ikot · Philcoa · SM North · Katipunan</p>
-            </div>
+          <div>
+            <h1 className="brand-title">UP Diliman Jeep</h1>
+            <p className="brand-sub">Ikot · Philcoa · SM North · Katipunan</p>
           </div>
           <button type="button" className="ghost-btn" onClick={() => setGuideOpen(true)}>
             <BookOpen size={15} strokeWidth={1.5} aria-hidden="true" />
@@ -117,38 +160,58 @@ export function App() {
                 e.preventDefault();
               }}
             >
-              <div className="inputs-stack">
-                <StopCombobox
-                  label="Where are you"
-                  placeholder="Search landmark or terminal"
-                  valueId={originId}
-                  onChange={(id) => {
-                    setOriginId(id);
-                    setSelectedPlanId('');
-                  }}
-                  allowGps
-                />
+              <div className="route-box">
+                <div className="route-rail" aria-hidden="true">
+                  <span className="rail-dot-origin" />
+                  <span className="rail-line" />
+                  <span className="rail-dot-dest" />
+                </div>
 
-                <StopCombobox
-                  label="Where are you going"
-                  placeholder="Search building, dorm, or gate"
-                  valueId={destinationId}
-                  onChange={(id) => {
-                    setDestinationId(id);
-                    setSelectedPlanId('');
-                  }}
-                />
+                <div className="route-inputs">
+                  <StopCombobox
+                    label="Starting point"
+                    placeholder="Where are you? (e.g. DiliMall, Philcoa)"
+                    valueId={originId}
+                    onChange={(id) => {
+                      setOriginId(id);
+                      setOriginIsUserLocation(false);
+                      setSelectedPlanId('');
+                    }}
+                  />
+
+                  <StopCombobox
+                    label="Destination"
+                    placeholder="Where to? (e.g. Sunken Garden, Palma)"
+                    valueId={destinationId}
+                    onChange={(id) => {
+                      setDestinationId(id);
+                      setSelectedPlanId('');
+                    }}
+                  />
+                </div>
+
+                <div className="swap-col">
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    aria-label="Swap start and destination"
+                    onClick={handleSwap}
+                    disabled={!originId && !destinationId}
+                  >
+                    <ArrowUpDown size={16} strokeWidth={1.75} aria-hidden="true" />
+                  </button>
+                </div>
               </div>
 
               <div className="controls-row">
                 <button
                   type="button"
-                  className="swap-btn"
-                  onClick={handleSwap}
-                  disabled={!originId && !destinationId}
+                  className="locate-btn"
+                  onClick={handleShareLocation}
+                  disabled={locating}
                 >
-                  <ArrowUpDown size={14} strokeWidth={1.5} aria-hidden="true" />
-                  <span>Swap</span>
+                  <LocateFixed size={15} strokeWidth={1.75} aria-hidden="true" />
+                  <span>{locating ? 'Locating...' : 'Use my location'}</span>
                 </button>
 
                 <label className="fare-toggle">
@@ -157,15 +220,21 @@ export function App() {
                     checked={isDiscounted}
                     onChange={(e) => setIsDiscounted(e.target.checked)}
                   />
-                  <span>Student / Senior / PWD</span>
+                  <span>Student / PWD</span>
                 </label>
               </div>
             </form>
           </search>
 
+          {locationMessage && (
+            <p className="status-note" role="status">
+              {locationMessage}
+            </p>
+          )}
+
           {sameStopSelected && (
             <p className="status-note is-error" role="status">
-              Start and destination are the same landmark. Pick a different destination.
+              Start and destination are the same spot. Pick a different destination.
             </p>
           )}
 
@@ -175,8 +244,10 @@ export function App() {
               selectedPlanId={activePlan.id}
               onSelectPlan={setSelectedPlanId}
               isDiscounted={isDiscounted}
-              originName={originStop.shortName}
-              destinationName={destinationStop.shortName}
+              originStop={originStop}
+              destinationStop={destinationStop}
+              userLocation={userLocation}
+              originIsUserLocation={originIsUserLocation}
             />
           ) : (
             <>
@@ -211,7 +282,7 @@ export function App() {
               </section>
 
               <section className="section-block" aria-label="Popular trips">
-                <h2 className="section-heading">Common trips</h2>
+                <h2 className="section-heading">Popular campus trips</h2>
                 <div className="preset-list">
                   {QUICK_PRESETS.map((preset) => (
                     <button
@@ -221,6 +292,7 @@ export function App() {
                       onClick={() => {
                         setOriginId(preset.originId);
                         setDestinationId(preset.destinationId);
+                        setOriginIsUserLocation(false);
                         setSelectedPlanId('');
                       }}
                     >
@@ -240,6 +312,7 @@ export function App() {
         originId={originId}
         destinationId={destinationId}
         routeFilter={routeFilter}
+        userLocation={userLocation}
         onPickStop={handlePickFromMap}
       />
 

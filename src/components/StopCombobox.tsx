@@ -1,14 +1,12 @@
 import { useId, useMemo, useRef, useState } from 'react';
-import { LocateFixed, MapPin, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { STOP_BY_ID, STOPS, type Stop } from '../data/routes';
-import { findNearestStop } from '../lib/router';
 
 interface StopComboboxProps {
   label: string;
   placeholder: string;
   valueId: string;
   onChange: (stopId: string) => void;
-  allowGps?: boolean;
 }
 
 function matchesQuery(stop: Stop, query: string): boolean {
@@ -25,7 +23,6 @@ export function StopCombobox({
   placeholder,
   valueId,
   onChange,
-  allowGps = false,
 }: StopComboboxProps) {
   const inputId = useId();
   const listId = useId();
@@ -34,14 +31,13 @@ export function StopCombobox({
   const [query, setQuery] = useState('');
   const [isOpen, setIsOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
-  const [gpsStatus, setGpsStatus] = useState<string>('');
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   const displayValue = isOpen ? query : (selectedStop?.name ?? query);
 
   const filteredStops = useMemo(() => {
     const base = STOPS.filter((stop) => matchesQuery(stop, isOpen ? query : ''));
-    return base.slice(0, 18);
+    return base.slice(0, 22);
   }, [isOpen, query]);
 
   const commitStop = (stop: Stop) => {
@@ -56,55 +52,22 @@ export function StopCombobox({
     setQuery('');
     setIsOpen(true);
     setActiveIndex(0);
-    setGpsStatus('');
     inputRef.current?.focus();
-  };
-
-  const handleLocate = () => {
-    if (!navigator.geolocation) {
-      setGpsStatus('Location is unavailable in this browser');
-      return;
-    }
-    setGpsStatus('Checking location...');
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const { stop, distanceMeters } = findNearestStop(
-          pos.coords.latitude,
-          pos.coords.longitude,
-        );
-        commitStop(stop);
-        setGpsStatus(`Nearest stop: ${stop.shortName} (${distanceMeters} m)`);
-      },
-      () => {
-        setGpsStatus('Could not access GPS location');
-      },
-      { enableHighAccuracy: true, timeout: 8000 },
-    );
   };
 
   return (
     <div className="field-group">
-      <div className="field-label-row">
-        <label htmlFor={inputId} className="field-label">
-          {label}
-        </label>
-        {allowGps && (
-          <button type="button" className="gps-btn" onClick={handleLocate}>
-            <LocateFixed size={14} strokeWidth={1.75} aria-hidden="true" />
-            <span>Near me</span>
-          </button>
-        )}
-      </div>
+      <label htmlFor={inputId} className="field-label">
+        {label}
+      </label>
 
       <div className="combobox-wrap">
-        <span className="combobox-icon" aria-hidden="true">
-          <MapPin size={16} strokeWidth={1.5} />
-        </span>
         <input
           ref={inputRef}
           id={inputId}
           type="search"
           role="combobox"
+          aria-label={label}
           aria-expanded={isOpen}
           aria-controls={listId}
           aria-autocomplete="list"
@@ -170,7 +133,7 @@ export function StopCombobox({
         {isOpen && (
           <ul id={listId} role="listbox" className="combobox-list">
             {filteredStops.length === 0 ? (
-              <li className="option-empty">No matching campus stops</li>
+              <li className="option-empty">No matching campus stops or spots</li>
             ) : (
               filteredStops.map((stop, index) => (
                 <li key={stop.id} role="option" aria-selected={stop.id === valueId}>
@@ -194,8 +157,6 @@ export function StopCombobox({
           </ul>
         )}
       </div>
-
-      {gpsStatus && <p className="status-note">{gpsStatus}</p>}
     </div>
   );
 }
