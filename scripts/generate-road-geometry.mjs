@@ -101,8 +101,48 @@ const DRIVABLE_HIGHWAYS = new Set([
   'unclassified',
   'residential',
   'living_street',
-  'service',
 ]);
+
+// Directional carriageway snap coordinates & OSRM bearings for divided highways
+const SEGMENT_SNAP_OVERRIDES = {
+  'ncpag->surp': { from: [14.65477, 121.0604], to: [14.6548, 121.06233] },
+  'surp->lakandula-arch': { from: [14.6548, 121.06233] },
+  'surp->ncpag': { from: [14.65496, 121.06233], to: [14.65493, 121.0604] },
+  'philcoa->ncpag': {
+    from: [14.65372, 121.05326],
+    to: [14.65477, 121.0604],
+    bearings: '50,45;90,45',
+  },
+  'ncpag->philcoa': {
+    from: [14.65493, 121.0604],
+    to: [14.65412, 121.05285],
+    bearings: '270,45;230,45',
+  },
+  'sm-north->philcoa': {
+    from: [14.65523, 121.0323],
+    to: [14.65372, 121.05326],
+    bearings: '110,45;50,45',
+  },
+  'philcoa->sm-north': {
+    from: [14.65412, 121.05285],
+    to: [14.65584, 121.03195],
+    bearings: '230,45;290,45',
+  },
+  'lrt-katipunan->uptc': {
+    from: [14.6313, 121.07424],
+    to: [14.65036, 121.07448],
+    bearings: '0,45;0,45',
+  },
+  'uptc->lrt-katipunan': {
+    from: [14.6502, 121.07431],
+    to: [14.63095, 121.07368],
+    bearings: '180,45;200,90',
+  },
+  'uptc->shuster-gate': { from: [14.65036, 121.07448], to: [14.65351, 121.07451] },
+  'shuster-gate->gt-toyota': { from: [14.65351, 121.07451] },
+  'gt-toyota->shuster-gate': { to: [14.65359, 121.07428] },
+  'shuster-gate->uptc': { from: [14.65359, 121.07428], to: [14.6502, 121.07431] },
+};
 
 const WALKABLE_HIGHWAYS = new Set([
   'footway',
@@ -143,22 +183,24 @@ function buildGraph(osmData, mode) {
     if (mode === 'drive') {
       if (!DRIVABLE_HIGHWAYS.has(hw)) continue;
       if (access === 'private' || access === 'no') continue;
-      if (hw === 'service' && (service === 'parking_aisle' || service === 'driveway')) continue;
     } else {
       if (!WALKABLE_HIGHWAYS.has(hw)) continue;
       if (el.tags.foot === 'no' || access === 'no') continue;
       if (access === 'private' && hw === 'service') continue;
     }
 
-    // Prefer main roads slightly over service roads for driving, prefer footpaths/campus paths for walking
+    // Prefer main roads slightly over residential roads for driving, prefer footpaths/campus paths for walking
     let penalty = 1.0;
     if (mode === 'drive') {
-      if (hw === 'service') penalty = 1.6;
-      else if (hw === 'residential' || hw === 'living_street') penalty = 1.08;
+      if (hw === 'residential' || hw === 'living_street') penalty = 1.08;
     } else {
       if (hw === 'footway' || hw === 'path' || hw === 'pedestrian' || hw === 'steps') penalty = 0.96;
       else if (hw === 'secondary' || hw === 'secondary_link') penalty = 1.15;
     }
+
+    const oneway = el.tags.oneway;
+    const allowFwd = mode !== 'drive' || oneway !== '-1';
+    const allowRev = mode !== 'drive' || (oneway !== 'yes' && oneway !== '1');
 
     for (let i = 0; i < el.nodes.length - 1; i++) {
       const u = el.nodes[i];
@@ -168,15 +210,25 @@ function buildGraph(osmData, mode) {
       if (!cu || !cv) continue;
       const d = haversine(cu, cv);
       const w = d * penalty;
-      addEdge(u, v, w);
-      addEdge(v, u, w);
+      if (allowFwd) addEdge(u, v, w);
+      if (allowRev) addEdge(v, u, w);
     }
   }
 
-  // Keep only the largest connected component so snaps never land on disconnected loops
+  // Keep only the largest connected component (treating directed graph as undirected for connectivity)
+  const undirAdj = new Map();
+  for (const [u, edges] of adj.entries()) {
+    if (!undirAdj.has(u)) undirAdj.set(u, []);
+    for (const [v] of edges) {
+      undirAdj.get(u).push(v);
+      if (!undirAdj.has(v)) undirAdj.set(v, []);
+      undirAdj.get(v).push(u);
+    }
+  }
+
   const visited = new Set();
   let largest = [];
-  for (const start of adj.keys()) {
+  for (const start of undirAdj.keys()) {
     if (visited.has(start)) continue;
     const comp = [];
     const queue = [start];
@@ -184,7 +236,7 @@ function buildGraph(osmData, mode) {
     while (queue.length > 0) {
       const cur = queue.pop();
       comp.push(cur);
-      for (const [nb] of adj.get(cur) || []) {
+      for (const nb of undirAdj.get(cur) || []) {
         if (!visited.has(nb)) {
           visited.add(nb);
           queue.push(nb);
@@ -206,28 +258,77 @@ function buildGraph(osmData, mode) {
   return { nodeCoords, adj: filteredAdj, nodeIds: largest };
 }
 
-function findNearestNode(graph, lat, lng) {
-  let bestId = null;
-  let bestDist = Infinity;
-  for (const id of graph.nodeIds) {
-    const c = graph.nodeCoords.get(id);
-    const d = haversine([lat, lng], c);
-    if (d < bestDist) {
-      bestDist = d;
-      bestId = id;
-    }
-  }
-  return { id: bestId, dist: bestDist };
+function projectOnEdge(p, a, b) {
+  const cosLat = Math.cos((a[0] * Math.PI) / 180);
+  const scaleLat = 111320;
+  const scaleLng = 111320 * cosLat;
+  const ax = a[1] * scaleLng;
+  const ay = a[0] * scaleLat;
+  const bx = b[1] * scaleLng;
+  const by = b[0] * scaleLat;
+  const px = p[1] * scaleLng;
+  const py = p[0] * scaleLat;
+  const dx = bx - ax;
+  const dy = by - ay;
+  const lenSq = dx * dx + dy * dy;
+  const t = lenSq === 0 ? 0 : Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lenSq));
+  const proj = [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
+  const dist = Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+  return { t, proj, dist };
 }
 
-function dijkstra(graph, startId, endId) {
-  if (startId === endId) return [graph.nodeCoords.get(startId)];
-  const dist = new Map();
-  const prev = new Map();
-  dist.set(startId, 0);
+function findNearestEdge(graph, lat, lng) {
+  let best = null;
+  let bestDist = Infinity;
+  const p = [lat, lng];
+  for (const u of graph.nodeIds) {
+    const cu = graph.nodeCoords.get(u);
+    for (const [v, w] of graph.adj.get(u) || []) {
+      const cv = graph.nodeCoords.get(v);
+      const { t, proj, dist } = projectOnEdge(p, cu, cv);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = { u, v, w, t, proj, dist };
+      }
+    }
+  }
+  return best;
+}
 
-  // Binary min-heap
-  const heap = [[0, startId]];
+function dijkstraEdgeSnapped(graph, startCoord, endCoord) {
+  const startEdge = findNearestEdge(graph, startCoord[0], startCoord[1]);
+  const endEdge = findNearestEdge(graph, endCoord[0], endCoord[1]);
+  if (!startEdge || !endEdge) return null;
+
+  const hasReverse = (a, b) => (graph.adj.get(b) || []).some(([nb]) => nb === a);
+
+  const START_V = '__START__';
+  const END_V = '__END__';
+  const localCoords = new Map(graph.nodeCoords);
+  localCoords.set(START_V, startEdge.proj);
+  localCoords.set(END_V, endEdge.proj);
+
+  const extraEdges = new Map();
+  const addExtra = (a, b, w) => {
+    if (!extraEdges.has(a)) extraEdges.set(a, []);
+    extraEdges.get(a).push([b, w]);
+  };
+
+  addExtra(START_V, startEdge.v, (1 - startEdge.t) * startEdge.w);
+  if (startEdge.t * startEdge.w <= 5 || hasReverse(startEdge.u, startEdge.v)) {
+    addExtra(START_V, startEdge.u, startEdge.t * startEdge.w);
+  }
+  addExtra(endEdge.u, END_V, endEdge.t * endEdge.w);
+  if ((1 - endEdge.t) * endEdge.w <= 5 || hasReverse(endEdge.u, endEdge.v)) {
+    addExtra(endEdge.v, END_V, (1 - endEdge.t) * endEdge.w);
+  }
+  if (startEdge.u === endEdge.u && startEdge.v === endEdge.v && startEdge.t <= endEdge.t) {
+    addExtra(START_V, END_V, (endEdge.t - startEdge.t) * startEdge.w);
+  }
+
+  const dist = new Map([[START_V, 0]]);
+  const prev = new Map();
+  const heap = [[0, START_V]];
   const push = (item) => {
     heap.push(item);
     let i = heap.length - 1;
@@ -245,8 +346,8 @@ function dijkstra(graph, startId, endId) {
       heap[0] = last;
       let i = 0;
       while (true) {
-        let l = 2 * i + 1;
-        let r = 2 * i + 2;
+        const l = 2 * i + 1;
+        const r = 2 * i + 2;
         let s = i;
         if (l < heap.length && heap[l][0] < heap[s][0]) s = l;
         if (r < heap.length && heap[r][0] < heap[s][0]) s = r;
@@ -261,8 +362,9 @@ function dijkstra(graph, startId, endId) {
   while (heap.length > 0) {
     const [d, u] = pop();
     if (d > (dist.get(u) ?? Infinity)) continue;
-    if (u === endId) break;
-    for (const [v, w] of graph.adj.get(u) || []) {
+    if (u === END_V) break;
+    const neighbors = [...(graph.adj.get(u) || []), ...(extraEdges.get(u) || [])];
+    for (const [v, w] of neighbors) {
       const nd = d + w;
       if (nd < (dist.get(v) ?? Infinity)) {
         dist.set(v, nd);
@@ -272,19 +374,25 @@ function dijkstra(graph, startId, endId) {
     }
   }
 
-  if (!prev.has(endId)) return null;
+  if (!prev.has(END_V)) return null;
   const pathIds = [];
-  let cur = endId;
+  let cur = END_V;
   while (cur !== undefined) {
     pathIds.push(cur);
-    if (cur === startId) break;
+    if (cur === START_V) break;
     cur = prev.get(cur);
   }
   pathIds.reverse();
-  return pathIds.map((id) => {
-    const c = graph.nodeCoords.get(id);
-    return [roundCoord(c[0]), roundCoord(c[1])];
-  });
+  const pts = [];
+  for (const id of pathIds) {
+    const c = localCoords.get(id);
+    const rounded = [roundCoord(c[0]), roundCoord(c[1])];
+    const last = pts[pts.length - 1];
+    if (!last || last[0] !== rounded[0] || last[1] !== rounded[1]) {
+      pts.push(rounded);
+    }
+  }
+  return { pts, startDist: startEdge.dist, endDist: endEdge.dist };
 }
 
 function simplifyWalkGraph(graph) {
@@ -347,8 +455,9 @@ function simplifyWalkGraph(graph) {
   return { nodes, adj: compactAdj };
 }
 
-async function fetchOsrmSegment(fromStop, toStop) {
-  const url = `https://router.project-osrm.org/route/v1/driving/${fromStop.lng},${fromStop.lat};${toStop.lng},${toStop.lat}?overview=full&geometries=geojson`;
+async function fetchOsrmSegment(fromCoord, toCoord, bearings) {
+  const bParam = bearings ? `&bearings=${bearings}` : '';
+  const url = `https://router.project-osrm.org/route/v1/driving/${fromCoord[1]},${fromCoord[0]};${toCoord[1]},${toCoord[0]}?overview=full&geometries=geojson${bParam}`;
   const res = await fetch(url, { headers: { 'User-Agent': 'up-jeep-routes-builder/2.0' } });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const data = await res.json();
@@ -363,22 +472,29 @@ async function fetchOsrmSegment(fromStop, toStop) {
 }
 
 async function main() {
-  const overpassQuery = `[out:json][timeout:30];way["highway"](${BBOX.south},${BBOX.west},${BBOX.north},${BBOX.east});(._;>;);out body;`;
-  const overpassUrl = `https://overpass-api.de/api/interpreter`;
-  console.log(`Downloading UP Diliman OSM highway network from Overpass API...`);
-  const res = await fetch(overpassUrl, {
-    method: 'POST',
-    headers: {
-      'User-Agent': 'up-jeep-routes-builder/2.0',
-      'Content-Type': 'application/x-www-form-urlencoded',
-    },
-    body: `data=${encodeURIComponent(overpassQuery)}`,
-  });
-  if (!res.ok) {
-    throw new Error(`OSM download failed: HTTP ${res.status}`);
+  let osmData;
+  const cachePath = '/tmp/upd_osm.json';
+  if (process.env.USE_CACHED_OSM && fs.existsSync(cachePath)) {
+    osmData = JSON.parse(fs.readFileSync(cachePath, 'utf8'));
+    console.log(`Loaded cached OSM network from ${cachePath}.`);
+  } else {
+    const overpassQuery = `[out:json][timeout:30];way["highway"](${BBOX.south},${BBOX.west},${BBOX.north},${BBOX.east});(._;>;);out body;`;
+    const overpassUrl = `https://overpass-api.de/api/interpreter`;
+    console.log(`Downloading UP Diliman OSM highway network from Overpass API...`);
+    const res = await fetch(overpassUrl, {
+      method: 'POST',
+      headers: {
+        'User-Agent': 'up-jeep-routes-builder/2.0',
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: `data=${encodeURIComponent(overpassQuery)}`,
+    });
+    if (!res.ok) {
+      throw new Error(`OSM download failed: HTTP ${res.status}`);
+    }
+    osmData = await res.json();
   }
-  const osmData = await res.json();
-  console.log(`Downloaded ${osmData.elements.length} OSM highway elements.`);
+  console.log(`Loaded ${osmData.elements.length} OSM highway elements.`);
 
   const driveGraph = buildGraph(osmData, 'drive');
   console.log(`Drivable campus road graph: ${driveGraph.nodeIds.length} nodes.`);
@@ -386,7 +502,6 @@ async function main() {
   const walkGraph = buildGraph(osmData, 'walk');
   console.log(`Walkable campus graph (raw): ${walkGraph.nodeIds.length} nodes.`);
 
-  // 1. Build roadGeometry.ts for all 37 jeep segments
   const result = {};
   let externalCount = 0;
 
@@ -395,16 +510,18 @@ async function main() {
     const toStop = stopMap.get(toId);
     if (!fromStop || !toStop) throw new Error(`Missing stop for ${key}`);
 
+    const override = SEGMENT_SNAP_OVERRIDES[key] || {};
+    const fromCoord = override.from || [fromStop.lat, fromStop.lng];
+    const toCoord = override.to || [toStop.lat, toStop.lng];
+
     if (insideBbox(fromStop) && insideBbox(toStop)) {
-      const startSnap = findNearestNode(driveGraph, fromStop.lat, fromStop.lng);
-      const endSnap = findNearestNode(driveGraph, toStop.lat, toStop.lng);
-      const pts = dijkstra(driveGraph, startSnap.id, endSnap.id);
-      if (pts && pts.length >= 2) {
-        result[key] = pts;
+      const snapped = dijkstraEdgeSnapped(driveGraph, fromCoord, toCoord);
+      if (snapped && snapped.pts.length >= 2) {
+        result[key] = snapped.pts;
         let len = 0;
-        for (let i = 0; i < pts.length - 1; i++) len += haversine(pts[i], pts[i + 1]);
+        for (let i = 0; i < snapped.pts.length - 1; i++) len += haversine(snapped.pts[i], snapped.pts[i + 1]);
         console.log(
-          `OSM ${key}: ${pts.length} pts (${Math.round(len)}m, snap ${Math.round(startSnap.dist)}m/${Math.round(endSnap.dist)}m)`,
+          `OSM ${key}: ${snapped.pts.length} pts (${Math.round(len)}m, snap ${Math.round(snapped.startDist)}m/${Math.round(snapped.endDist)}m)`,
         );
         continue;
       }
@@ -412,7 +529,7 @@ async function main() {
 
     // External arterial segments (SM North <-> Philcoa, Philcoa <-> NCPAG, LRT-2 Katipunan <-> UPTC)
     externalCount += 1;
-    const { pts, roadDist } = await fetchOsrmSegment(fromStop, toStop);
+    const { pts, roadDist } = await fetchOsrmSegment(fromCoord, toCoord, override.bearings);
     result[key] = pts;
     console.log(`OSRM ${key}: ${pts.length} pts (${Math.round(roadDist)}m)`);
     await new Promise((r) => setTimeout(r, 120));

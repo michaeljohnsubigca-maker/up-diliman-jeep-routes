@@ -87,7 +87,7 @@ export function RoutesDialog({ open, onClose }: RoutesDialogProps) {
               Corridors, operating hours (6:00 AM - 10:00 PM), and base fares follow the UP Diliman Transport Map 2025 and NCES Jeepney Routes Guide.
             </span>
             <span>
-              Note: UP Katipunan jeeps rarely enter campus and usually stop entering by 4:00 PM; reliable stops are outside GT-Toyota Asian Center, Shuster Gate, and the UPTC footbridge.
+              Note: UP Philcoa and UP Katipunan follow their Main Route during regular hours; on weekends and weekdays after 5:00 PM (depending on school hours and events), they may take Alternative Routes along the Academic Oval or Shuster Gate / Katipunan Ave.
             </span>
             <span>
               Vehicles without a UP Car Sticker enter and exit through University Avenue. Fares may adjust based on demand.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SEGMENT_GEOMETRY } from '../data/roadGeometry';
-import { STOP_BY_ID } from '../data/routes';
+import { JEEP_ROUTES, STOP_BY_ID } from '../data/routes';
 import { findNearestStop, findRoutes, getRoutePolylineCoords, haversineMeters } from './router';
 import { findWalkPath } from './walkRouter';
 
@@ -29,12 +29,13 @@ describe('UP Diliman jeep routing engine', () => {
     expect(philcoaToSunken[0].totalStudentFare).toBe(11);
   });
 
-  it('routes UPTC to Area 2 via UP Katipunan transfer without cross-fence walking', () => {
+  it('routes UPTC to Area 2 directly on UP Katipunan without cross-fence walking', () => {
     const plans = findRoutes('uptc', 'area-2');
     expect(plans.length).toBeGreaterThan(0);
     const first = plans[0];
     expect(first.legs.some((l) => l.type === 'jeep' && l.route.id === 'katipunan')).toBe(true);
-    expect(first.transfers).toBe(1);
+    expect(first.transfers).toBe(0);
+    expect(first.totalRegularFare).toBe(13);
     expect(first.totalWalkMeters).toBeLessThan(700);
   });
 
@@ -88,6 +89,31 @@ describe('UP Diliman jeep routing engine', () => {
     const seg = SEGMENT_GEOMETRY['vargas-our->nsri-stat'];
     expect(seg).toBeDefined();
     expect(seg.length).toBeGreaterThanOrEqual(10);
+  });
+
+  it('has explicit OSM/OSRM geometry for every consecutive segment of all 4 routes', () => {
+    for (const route of JEEP_ROUTES) {
+      for (let i = 0; i < route.stopIds.length - 1; i++) {
+        const key = `${route.stopIds[i]}->${route.stopIds[i + 1]}`;
+        expect(SEGMENT_GEOMETRY[key], `Missing geometry for ${key}`).toBeDefined();
+        expect(SEGMENT_GEOMETRY[key].length).toBeGreaterThanOrEqual(2);
+      }
+      if (route.kind === 'loop') {
+        const key = `${route.stopIds[route.stopIds.length - 1]}->${route.stopIds[0]}`;
+        expect(SEGMENT_GEOMETRY[key], `Missing loop geometry for ${key}`).toBeDefined();
+      }
+    }
+  });
+
+  it('routes UP Ikot straight north along P. Velasquez St without detouring into IMath/MBB', () => {
+    const velasquezSegments = [
+      ...SEGMENT_GEOMETRY['ice-compound->aech-eeei'],
+      ...SEGMENT_GEOMETRY['aech-eeei->cs-nigs'],
+      ...SEGMENT_GEOMETRY['cs-nigs->nsri-stat'],
+    ];
+    for (const [, lng] of velasquezSegments) {
+      expect(lng).toBeLessThan(121.0695);
+    }
   });
 
   it('routes campus walking paths along OSM walkways and connects all the way to pin B', () => {
