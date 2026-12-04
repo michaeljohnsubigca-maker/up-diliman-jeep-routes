@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   ArrowUpDown,
@@ -19,6 +19,7 @@ import {
 } from './data/routes';
 import type { LatLngPoint } from './lib/externalMaps';
 import { findNearestStop, findRoutes } from './lib/router';
+import { ICON_SIZE, ICON_STROKE } from './styles/constants';
 
 export function App() {
   const [originId, setOriginId] = useState<string>('');
@@ -33,6 +34,8 @@ export function App() {
   const [originIsUserLocation, setOriginIsUserLocation] = useState<boolean>(false);
   const [locationMessage, setLocationMessage] = useState<string>('');
   const [locating, setLocating] = useState<boolean>(false);
+
+  const swipeStartYRef = useRef<number | null>(null);
 
   const plans = useMemo(() => {
     if (!originId || !destinationId || originId === destinationId) {
@@ -114,7 +117,7 @@ export function App() {
           <p className="brand-sub">6:00 AM - 10:00 PM</p>
         </div>
         <button type="button" className="ghost-btn" onClick={() => setGuideOpen(true)}>
-          <BookOpen size={15} strokeWidth={1.5} aria-hidden="true" />
+          <BookOpen size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
           <span>Routes</span>
         </button>
       </header>
@@ -123,31 +126,49 @@ export function App() {
         <header className="panel-header">
           <div>
             <h1 className="brand-title">UP Diliman Jeep</h1>
-            <p className="brand-sub">Ikot · Philcoa · SM North · Katipunan</p>
+            <p className="brand-sub">
+              <span>Ikot</span>
+              <span>Philcoa</span>
+              <span>SM North</span>
+              <span>Katipunan</span>
+            </p>
           </div>
           <button type="button" className="ghost-btn" onClick={() => setGuideOpen(true)}>
-            <BookOpen size={15} strokeWidth={1.5} aria-hidden="true" />
+            <BookOpen size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
             <span>Routes</span>
           </button>
         </header>
 
-        <div className="sheet-handle-row">
+        <div
+          className="sheet-handle-row"
+          onTouchStart={(e) => {
+            swipeStartYRef.current = e.touches[0]?.clientY ?? null;
+          }}
+          onTouchEnd={(e) => {
+            if (swipeStartYRef.current === null) return;
+            const endY = e.changedTouches[0]?.clientY ?? swipeStartYRef.current;
+            const deltaY = endY - swipeStartYRef.current;
+            swipeStartYRef.current = null;
+            if (deltaY > 28) setMobileExpanded(false);
+            else if (deltaY < -28) setMobileExpanded(true);
+          }}
+        >
           <button
             type="button"
             className="sheet-toggle-btn"
             aria-expanded={mobileExpanded}
             onClick={() => setMobileExpanded((prev) => !prev)}
           >
-            <span>
+            <span className="tabular">
               {activePlan
-                ? `${activePlan.totalMinutes} min · ₱${isDiscounted ? activePlan.totalStudentFare : activePlan.totalRegularFare}`
+                ? `${activePlan.totalMinutes} min  ₱${isDiscounted ? activePlan.totalStudentFare : activePlan.totalRegularFare}`
                 : 'Plan campus trip'}
             </span>
             <span className="sheet-pill" aria-hidden="true" />
             {mobileExpanded ? (
-              <ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" />
+              <ChevronDown size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
             ) : (
-              <ChevronUp size={16} strokeWidth={1.5} aria-hidden="true" />
+              <ChevronUp size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
             )}
           </button>
         </div>
@@ -198,7 +219,7 @@ export function App() {
                     onClick={handleSwap}
                     disabled={!originId && !destinationId}
                   >
-                    <ArrowUpDown size={16} strokeWidth={1.75} aria-hidden="true" />
+                    <ArrowUpDown size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
                   </button>
                 </div>
               </div>
@@ -210,7 +231,7 @@ export function App() {
                   onClick={handleShareLocation}
                   disabled={locating}
                 >
-                  <LocateFixed size={15} strokeWidth={1.75} aria-hidden="true" />
+                  <LocateFixed size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
                   <span>{locating ? 'Locating...' : 'Use my location'}</span>
                 </button>
 
@@ -297,7 +318,7 @@ export function App() {
                       }}
                     >
                       <span>{preset.label}</span>
-                      <ArrowRight size={15} strokeWidth={1.5} aria-hidden="true" />
+                      <ArrowRight size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
                     </button>
                   ))}
                 </div>

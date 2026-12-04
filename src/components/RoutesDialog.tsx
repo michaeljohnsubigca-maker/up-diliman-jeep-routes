@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Clock, X } from 'lucide-react';
 import { JEEP_ROUTES } from '../data/routes';
+import { ICON_SIZE, ICON_STROKE } from '../styles/constants';
 
 interface RoutesDialogProps {
   open: boolean;
@@ -45,7 +46,7 @@ export function RoutesDialog({ open, onClose }: RoutesDialogProps) {
             aria-label="Close guide"
             onClick={onClose}
           >
-            <X size={18} strokeWidth={1.5} aria-hidden="true" />
+            <X size={ICON_SIZE.md} strokeWidth={ICON_STROKE} aria-hidden="true" />
           </button>
         </header>
 
@@ -67,12 +68,11 @@ export function RoutesDialog({ open, onClose }: RoutesDialogProps) {
 
               <div className="guide-card-meta tabular">
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                  <Clock size={13} strokeWidth={1.5} aria-hidden="true" />
+                  <Clock size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
                   {route.operatingHours}
                 </span>
-                <span>
-                  Regular ₱{route.regularFare} · Student/PWD ₱{route.studentFare}
-                </span>
+                <span>Regular ₱{route.regularFare}</span>
+                <span>Student/PWD ₱{route.studentFare}</span>
                 {route.campusOnlyRegularFare && (
                   <span>Within campus ₱{route.campusOnlyRegularFare}</span>
                 )}

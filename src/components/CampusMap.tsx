@@ -3,8 +3,10 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { Locate, Pause, Play } from 'lucide-react';
 import { JEEP_ROUTES, STOP_BY_ID, STOPS, type RouteId } from '../data/routes';
+import { bearingToCardinal, sampleRouteArrows } from '../lib/compass';
 import type { LatLngPoint } from '../lib/externalMaps';
 import { getRoutePolylineCoords, type JourneyPlan } from '../lib/router';
+import { ICON_SIZE, ICON_STROKE } from '../styles/constants';
 
 interface CampusMapProps {
   selectedPlan: JourneyPlan | null;
@@ -15,6 +17,14 @@ interface CampusMapProps {
   onPickStop: (role: 'origin' | 'destination', stopId: string) => void;
 }
 
+interface DeviceOrientationWithWebkit extends DeviceOrientationEvent {
+  webkitCompassHeading?: number;
+}
+
+interface DeviceOrientationConstructorWithPermission {
+  requestPermission?: () => Promise<'granted' | 'denied'>;
+}
+
 const UPD_CENTER: [number, number] = [14.6545, 121.0684];
 
 function escapeHtml(text: string): string {
@@ -23,6 +33,11 @@ function escapeHtml(text: string): string {
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;');
+}
+
+function getCssToken(name: string, fallback: string): string {
+  const val = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  return val || fallback;
 }
 
 function createPinIcon(label: string, variant: 'origin' | 'dest' | 'transfer'): L.DivIcon {
@@ -36,12 +51,21 @@ function createPinIcon(label: string, variant: 'origin' | 'dest' | 'transfer'): 
 }
 
 function createDotIcon(colorHex?: string): L.DivIcon {
-  const border = colorHex ?? '#4b5563';
+  const style = colorHex ? `style="width:10px;height:10px;border-color:${colorHex};"` : 'style="width:10px;height:10px;"';
   return L.divIcon({
     className: '',
     iconSize: [10, 10],
     iconAnchor: [5, 5],
-    html: `<div class="stop-dot-marker" style="width:10px;height:10px;border-color:${border};"></div>`,
+    html: `<div class="stop-dot-marker" ${style}></div>`,
+  });
+}
+
+function createRouteArrowIcon(bearing: number, colorHex: string): L.DivIcon {
+  return L.divIcon({
+    className: 'route-arrow-marker',
+    iconSize: [20, 20],
+    iconAnchor: [10, 10],
+    html: `<div class="route-arrow-badge" style="transform:rotate(${Math.round(bearing)}deg);"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M6 1.5L10 9.5L6 7.5L2 9.5L6 1.5Z" fill="${colorHex}"/></svg></div>`,
   });
 }
 
@@ -70,6 +94,8 @@ export function CampusMap({
   onPickStopRef.current = onPickStop;
 
   const [isPaused, setIsPaused] = useState(false);
+  const [compassActive, setCompassActive] = useState(false);
+  const [headingDegrees, setHeadingDegrees] = useState<number>(0);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -84,9 +110,10 @@ export function CampusMap({
     L.control.zoom({ position: 'topright' }).addTo(map);
 
     L.tileLayer(
-      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{x}/{y}',
       {
-        attribution: 'Tiles &copy; Esri &mdash; OpenStreetMap contributors',
+        attribution: 'Tiles &copy; Esri OpenStreetMap contributors',
+        maxNativeZoom: 16,
         maxZoom: 19,
       },
     ).addTo(map);
@@ -103,6 +130,55 @@ export function CampusMap({
     };
   }, []);
 
+  // Device compass listener when activated on mobile/sensor-capable devices
+  useEffect(() => {
+    if (!compassActive) {
+      setHeadingDegrees(0);
+      return;
+    }
+
+    const handleOrientation = (event: DeviceOrientationEvent) => {
+      const ev = event as DeviceOrientationWithWebkit;
+      if (typeof ev.webkitCompassHeading === 'number') {
+        setHeadingDegrees(ev.webkitCompassHeading);
+      } else if (typeof event.alpha === 'number') {
+        setHeadingDegrees((360 - event.alpha) % 360);
+      }
+    };
+
+    window.addEventListener('deviceorientationabsolute', handleOrientation as EventListener);
+    window.addEventListener('deviceorientation', handleOrientation);
+
+    return () => {
+      window.removeEventListener('deviceorientationabsolute', handleOrientation as EventListener);
+      window.removeEventListener('deviceorientation', handleOrientation);
+    };
+  }, [compassActive]);
+
+  const handleToggleCompass = async () => {
+    if (compassActive) {
+      setCompassActive(false);
+      setHeadingDegrees(0);
+      mapRef.current?.setView(UPD_CENTER, window.innerWidth < 768 ? 14.5 : 15, { animate: true });
+      return;
+    }
+
+    const ctor = window.DeviceOrientationEvent as unknown as
+      | DeviceOrientationConstructorWithPermission
+      | undefined;
+
+    if (ctor && typeof ctor.requestPermission === 'function') {
+      try {
+        const permission = await ctor.requestPermission();
+        if (permission !== 'granted') return;
+      } catch {
+        return;
+      }
+    }
+
+    setCompassActive(true);
+  };
+
   // User shared GPS marker
   useEffect(() => {
     const map = mapRef.current;
@@ -112,12 +188,13 @@ export function CampusMap({
     layer.clearLayers();
     if (!userLocation) return;
 
+    const gpsColor = getCssToken('--gps-blue', '#1a73e8');
     if (userLocation.accuracy && userLocation.accuracy < 1500) {
       L.circle([userLocation.lat, userLocation.lng], {
         radius: userLocation.accuracy,
-        color: '#1a73e8',
+        color: gpsColor,
         weight: 1,
-        fillColor: '#1a73e8',
+        fillColor: gpsColor,
         fillOpacity: 0.12,
         interactive: false,
       }).addTo(layer);
@@ -135,7 +212,7 @@ export function CampusMap({
     }
   }, [userLocation, selectedPlan]);
 
-  // Active route or overview layers
+  // Active route or overview layers with road-snapped paths and directional compass arrows
   useEffect(() => {
     const map = mapRef.current;
     const layer = routeLayerRef.current;
@@ -149,8 +226,9 @@ export function CampusMap({
       ? { paddingTopLeft: [28, 86], paddingBottomRight: [28, 220], maxZoom: 16 }
       : { paddingTopLeft: [420, 48], paddingBottomRight: [48, 48], maxZoom: 16 };
 
-    const isDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-    const casingColor = isDark ? '#141416' : '#ffffff';
+    const casingColor = getCssToken('--casing-color', '#ffffff');
+    const walkColor = getCssToken('--text-secondary', '#4b5563');
+    const flowColor = getCssToken('--pin-text', '#ffffff');
 
     if (selectedPlan) {
       const boundsPoints: [number, number][] = [];
@@ -164,13 +242,12 @@ export function CampusMap({
           boundsPoints.push(...fallbackPts);
 
           const walkLine = L.polyline(fallbackPts, {
-            color: '#4b5563',
+            color: walkColor,
             weight: 4,
             dashArray: '4 8',
             opacity: 0.85,
           }).addTo(layer);
 
-          // Snap walking segments to pedestrian footpaths via OSRM foot profile
           const walkUrl = `https://router.project-osrm.org/route/v1/foot/${leg.from.lng},${leg.from.lat};${leg.to.lng},${leg.to.lat}?overview=full&geometries=geojson`;
           fetch(walkUrl, { signal: controller.signal })
             .then((r) => (r.ok ? r.json() : null))
@@ -183,13 +260,12 @@ export function CampusMap({
               }
             })
             .catch(() => {
-              // Keep straight-line fallback silently when offline or aborted
+              // Keep straight-line fallback when offline or aborted
             });
         } else {
           const pts = leg.path;
           boundsPoints.push(...pts);
 
-          // 1. Road casing for Google-Maps contrast
           L.polyline(pts, {
             color: casingColor,
             weight: 9,
@@ -198,7 +274,6 @@ export function CampusMap({
             lineCap: 'round',
           }).addTo(layer);
 
-          // 2. Solid roof-colored route lane
           L.polyline(pts, {
             color: leg.route.colorHex,
             weight: 5.5,
@@ -207,15 +282,23 @@ export function CampusMap({
             lineCap: 'round',
           }).addTo(layer);
 
-          // 3. Directional animated flow line indicating jeepney direction
           L.polyline(pts, {
-            color: '#ffffff',
+            color: flowColor,
             weight: 2.5,
             opacity: 0.9,
             dashArray: '6 16',
             className: 'jeep-flow-line',
             interactive: false,
           }).addTo(layer);
+
+          const arrows = sampleRouteArrows(pts, 280);
+          for (const arrow of arrows) {
+            L.marker([arrow.lat, arrow.lng], {
+              icon: createRouteArrowIcon(arrow.bearing, leg.route.colorHex),
+              interactive: false,
+              zIndexOffset: 120,
+            }).addTo(layer);
+          }
 
           for (let i = 1; i < leg.stops.length - 1; i++) {
             const stop = leg.stops[i];
@@ -297,19 +380,27 @@ export function CampusMap({
 
       if (routeFilter !== 'all') {
         L.polyline(coords, {
-          color: '#ffffff',
+          color: flowColor,
           weight: 2.5,
           opacity: 0.9,
           dashArray: '6 16',
           className: 'jeep-flow-line',
           interactive: false,
         }).addTo(layer);
+
+        const arrows = sampleRouteArrows(coords, 360);
+        for (const arrow of arrows) {
+          L.marker([arrow.lat, arrow.lng], {
+            icon: createRouteArrowIcon(arrow.bearing, route.colorHex),
+            interactive: false,
+            zIndexOffset: 100,
+          }).addTo(layer);
+        }
       }
     }
 
     for (const stop of STOPS) {
       const isSelectedPin = stop.id === originId || stop.id === destinationId;
-      // Keep the simplified map uncluttered in "All" mode by showing hangouts & key terminals + selected pins
       if (
         routeFilter === 'all' &&
         !isSelectedPin &&
@@ -364,9 +455,39 @@ export function CampusMap({
     selectedPlan?.legs.some((l) => l.type === 'jeep') || routeFilter !== 'all',
   );
 
+  const compassCardinal = compassActive ? bearingToCardinal(headingDegrees) : 'N';
+
   return (
     <div className={`map-stage-wrap${isPaused ? ' is-animation-paused' : ''}`}>
       <div ref={containerRef} className="map-stage" aria-label="UP Diliman campus jeep map" />
+
+      <div className="map-compass-dock">
+        <button
+          type="button"
+          className="compass-btn"
+          aria-pressed={compassActive}
+          aria-label={
+            compassActive
+              ? `Compass active, heading ${compassCardinal}. Tap to reset North`
+              : 'North compass. Tap to track device heading'
+          }
+          title={compassActive ? `Heading ${compassCardinal} (tap to reset)` : 'North up (tap for compass)'}
+          onClick={handleToggleCompass}
+        >
+          <svg
+            width={ICON_SIZE.sm}
+            height={ICON_SIZE.sm}
+            viewBox="0 0 16 16"
+            className="compass-needle"
+            style={{ transform: `rotate(${Math.round(-headingDegrees)}deg)` }}
+            aria-hidden="true"
+          >
+            <path d="M8 1.5L10.5 8H5.5L8 1.5Z" fill="var(--compass-north)" />
+            <path d="M8 14.5L5.5 8H10.5L8 14.5Z" fill="var(--compass-south)" />
+          </svg>
+          <span className="compass-label tabular">{compassCardinal}</span>
+        </button>
+      </div>
 
       {(hasAnimatedLine || userLocation) && (
         <div className="map-action-bar">
@@ -380,7 +501,7 @@ export function CampusMap({
                 });
               }}
             >
-              <Locate size={15} strokeWidth={1.75} aria-hidden="true" />
+              <Locate size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
               <span>Center</span>
             </button>
           )}
@@ -392,12 +513,12 @@ export function CampusMap({
             >
               {isPaused ? (
                 <>
-                  <Play size={14} strokeWidth={1.75} aria-hidden="true" />
+                  <Play size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
                   <span>Play flow</span>
                 </>
               ) : (
                 <>
-                  <Pause size={14} strokeWidth={1.75} aria-hidden="true" />
+                  <Pause size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
                   <span>Pause flow</span>
                 </>
               )}

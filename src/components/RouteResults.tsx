@@ -1,7 +1,16 @@
-import { ArrowRight, Bus, ChevronDown, ExternalLink, Footprints } from 'lucide-react';
+import {
+  ArrowRight,
+  Bus,
+  ChevronDown,
+  ExternalLink,
+  Footprints,
+  Navigation,
+} from 'lucide-react';
 import type { Stop } from '../data/routes';
+import { bearingToCardinal, computeBearingDegrees } from '../lib/compass';
 import { buildExternalMapLinks, type LatLngPoint } from '../lib/externalMaps';
 import type { JourneyPlan } from '../lib/router';
+import { ICON_SIZE, ICON_STROKE } from '../styles/constants';
 
 interface RouteResultsProps {
   plans: JourneyPlan[];
@@ -33,6 +42,12 @@ export function RouteResults({
       </div>
     );
   }
+
+  const tripBearing = computeBearingDegrees(
+    [originStop.lat, originStop.lng],
+    [destinationStop.lat, destinationStop.lng],
+  );
+  const tripCardinal = bearingToCardinal(tripBearing);
 
   return (
     <section className="section-block" aria-label="Recommended routes">
@@ -75,14 +90,14 @@ export function RouteResults({
                   <div className="journey-routes">
                     {jeepLegs.length === 0 ? (
                       <span className="walk-tag">
-                        <Footprints size={14} strokeWidth={1.75} aria-hidden="true" />
+                        <Footprints size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
                         <span>Walk</span>
                       </span>
                     ) : (
                       jeepLegs.map((leg, idx) => (
                         <span key={`${leg.route.id}-${idx}`} className="journey-routes">
                           {idx > 0 && (
-                            <ArrowRight size={14} strokeWidth={1.5} aria-hidden="true" />
+                            <ArrowRight size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
                           )}
                           <span
                             className="route-tag"
@@ -91,7 +106,7 @@ export function RouteResults({
                               color: leg.route.textOnColor,
                             }}
                           >
-                            <Bus size={14} strokeWidth={1.75} aria-hidden="true" />
+                            <Bus size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
                             <span>{leg.route.name}</span>
                           </span>
                         </span>
@@ -106,12 +121,14 @@ export function RouteResults({
                   <span className="metric-fare tabular">
                     {fare === 0 ? 'Free' : `₱${fare}`}
                   </span>
-                  <span className="metric-sub tabular">
-                    {plan.transfers === 0
-                      ? jeepLegs.length === 0
-                        ? `${plan.totalWalkMeters} m walk`
-                        : 'Direct ride'
-                      : `${plan.transfers} transfer`}
+                  <span className="metric-compass tabular">
+                    <Navigation
+                      size={ICON_SIZE.sm}
+                      strokeWidth={ICON_STROKE}
+                      style={{ transform: `rotate(${Math.round(tripBearing - 45)}deg)` }}
+                      aria-hidden="true"
+                    />
+                    <span>{tripCardinal}</span>
                   </span>
                 </div>
 
@@ -120,8 +137,8 @@ export function RouteResults({
                     leg.type === 'walk' ? (
                       <div key={`walk-${idx}`} className="leg-line">
                         <Footprints
-                          size={14}
-                          strokeWidth={1.5}
+                          size={ICON_SIZE.sm}
+                          strokeWidth={ICON_STROKE}
                           className="leg-icon"
                           aria-hidden="true"
                         />
@@ -132,8 +149,8 @@ export function RouteResults({
                     ) : (
                       <div key={`jeep-${idx}`} className="leg-line">
                         <Bus
-                          size={14}
-                          strokeWidth={1.5}
+                          size={ICON_SIZE.sm}
+                          strokeWidth={ICON_STROKE}
                           className="leg-icon"
                           aria-hidden="true"
                         />
@@ -156,7 +173,7 @@ export function RouteResults({
                     className="ext-link"
                   >
                     <span>Google Maps</span>
-                    <ExternalLink size={12} strokeWidth={1.75} aria-hidden="true" />
+                    <ExternalLink size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
                   </a>
                   <a
                     href={externalLinks.appleMaps}
@@ -165,7 +182,7 @@ export function RouteResults({
                     className="ext-link"
                   >
                     <span>Apple Maps</span>
-                    <ExternalLink size={12} strokeWidth={1.75} aria-hidden="true" />
+                    <ExternalLink size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
                   </a>
                   <a
                     href={externalLinks.waze}
@@ -174,7 +191,7 @@ export function RouteResults({
                     className="ext-link"
                   >
                     <span>Waze</span>
-                    <ExternalLink size={12} strokeWidth={1.75} aria-hidden="true" />
+                    <ExternalLink size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
                   </a>
                 </div>
               )}
@@ -184,8 +201,8 @@ export function RouteResults({
                   <summary className="stops-summary">
                     <span>View stop sequence</span>
                     <ChevronDown
-                      size={16}
-                      strokeWidth={1.5}
+                      size={ICON_SIZE.sm}
+                      strokeWidth={ICON_STROKE}
                       className="summary-chevron"
                       aria-hidden="true"
                     />

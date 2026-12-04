@@ -1,6 +1,7 @@
 import { useId, useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { STOP_BY_ID, STOPS, type Stop } from '../data/routes';
+import { ICON_SIZE, ICON_STROKE } from '../styles/constants';
 
 interface StopComboboxProps {
   label: string;
@@ -126,7 +127,7 @@ export function StopCombobox({
             aria-label={`Clear ${label.toLowerCase()}`}
             onClick={handleClear}
           >
-            <X size={16} strokeWidth={1.5} aria-hidden="true" />
+            <X size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
           </button>
         )}
 
