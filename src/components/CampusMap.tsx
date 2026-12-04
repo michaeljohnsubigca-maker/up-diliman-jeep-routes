@@ -172,17 +172,23 @@ export function CampusMap({
 
     L.control.zoom({ position: 'topright' }).addTo(map);
 
-    const tileLayer = L.tileLayer(
-      'https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png',
-      {
-        subdomains: 'abc',
-        attribution: '&copy; OpenStreetMap contributors, Humanitarian style',
-        maxZoom: 19,
-        updateWhenZooming: false,
-        updateWhenIdle: false,
-        keepBuffer: 4,
-      },
-    ).addTo(map);
+    const thunderforestKey = (
+      import.meta as ImportMeta & { env?: Record<string, string | undefined> }
+    ).env?.VITE_THUNDERFOREST_API_KEY;
+    const tileUrl = thunderforestKey
+      ? `https://tile.thunderforest.com/transport/{z}/{x}/{y}.png?apikey=${encodeURIComponent(thunderforestKey)}`
+      : 'https://tileserver.memomaps.de/tilegen/{z}/{x}/{y}.png';
+
+    const tileLayer = L.tileLayer(tileUrl, {
+      attribution: thunderforestKey
+        ? '&copy; OpenStreetMap contributors, Thunderforest Transport'
+        : '&copy; OpenStreetMap contributors, Map &copy; memomaps.de (ÖPNVKarte)',
+      maxNativeZoom: thunderforestKey ? 19 : 18,
+      maxZoom: 19,
+      updateWhenZooming: false,
+      updateWhenIdle: false,
+      keepBuffer: 4,
+    }).addTo(map);
 
     let tileErrors = 0;
     let switchedFallback = false;
