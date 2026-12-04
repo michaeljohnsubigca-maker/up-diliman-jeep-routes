@@ -26,7 +26,7 @@ export function App() {
   const [destinationId, setDestinationId] = useState<string>('');
   const [selectedPlanId, setSelectedPlanId] = useState<string>('');
   const [isDiscounted, setIsDiscounted] = useState<boolean>(true);
-  const [routeFilter, setRouteFilter] = useState<RouteId | 'all'>('all');
+  const [routeFilter, setRouteFilter] = useState<RouteId | 'none'>('none');
   const [guideOpen, setGuideOpen] = useState<boolean>(false);
   const [mobileExpanded, setMobileExpanded] = useState<boolean>(true);
   const [searchFocused, setSearchFocused] = useState<boolean>(false);
@@ -336,16 +336,16 @@ export function App() {
             />
           ) : (
             <>
-              <section className="section-block" aria-label="Filter campus routes on map">
-                <h2 className="section-heading">Campus jeep loops</h2>
+              <section className="section-block" aria-label="Preview a jeep loop on map">
+                <h2 className="section-heading">Preview a jeep loop</h2>
                 <div className="filter-pills">
                   <button
                     type="button"
                     className="chip"
-                    aria-pressed={routeFilter === 'all'}
-                    onClick={() => setRouteFilter('all')}
+                    aria-pressed={routeFilter === 'none'}
+                    onClick={() => setRouteFilter('none')}
                   >
-                    All routes
+                    Clean map
                   </button>
                   {JEEP_ROUTES.map((route) => (
                     <button
@@ -353,7 +353,9 @@ export function App() {
                       type="button"
                       className="chip"
                       aria-pressed={routeFilter === route.id}
-                      onClick={() => setRouteFilter(route.id)}
+                      onClick={() =>
+                        setRouteFilter((prev) => (prev === route.id ? 'none' : route.id))
+                      }
                     >
                       <span
                         className="roof-dot"

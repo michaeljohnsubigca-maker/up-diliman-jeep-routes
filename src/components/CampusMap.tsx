@@ -14,7 +14,7 @@ interface CampusMapProps {
   selectedPlan: JourneyPlan | null;
   originId: string;
   destinationId: string;
-  routeFilter: RouteId | 'all';
+  routeFilter: RouteId | 'none';
   userLocation: LatLngPoint | null;
   onPickStop: (role: 'origin' | 'destination', stopId: string) => void;
 }
@@ -172,23 +172,17 @@ export function CampusMap({
 
     L.control.zoom({ position: 'topright' }).addTo(map);
 
-    const thunderforestKey = (
-      import.meta as ImportMeta & { env?: Record<string, string | undefined> }
-    ).env?.VITE_THUNDERFOREST_API_KEY;
-    const tileUrl = thunderforestKey
-      ? `https://tile.thunderforest.com/transport/{z}/{x}/{y}.png?apikey=${encodeURIComponent(thunderforestKey)}`
-      : 'https://tileserver.memomaps.de/tilegen/{z}/{x}/{y}.png';
-
-    const tileLayer = L.tileLayer(tileUrl, {
-      attribution: thunderforestKey
-        ? '&copy; OpenStreetMap contributors, Thunderforest Transport'
-        : '&copy; OpenStreetMap contributors, Map &copy; memomaps.de (ÖPNVKarte)',
-      maxNativeZoom: thunderforestKey ? 19 : 18,
-      maxZoom: 19,
-      updateWhenZooming: false,
-      updateWhenIdle: false,
-      keepBuffer: 4,
-    }).addTo(map);
+    const tileLayer = L.tileLayer(
+      'https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png',
+      {
+        subdomains: 'abc',
+        attribution: '&copy; OpenStreetMap contributors, Humanitarian style',
+        maxZoom: 19,
+        updateWhenZooming: false,
+        updateWhenIdle: false,
+        keepBuffer: 4,
+      },
+    ).addTo(map);
 
     let tileErrors = 0;
     let switchedFallback = false;
@@ -521,10 +515,10 @@ export function CampusMap({
       return;
     }
 
-    // Overview mode: draw road-snapped loops on Canvas for smooth 60fps zoom & pinch
+    // Idle / single-route preview mode: keep map clean like Google Maps until a trip or single loop is selected
     const visibleRoutes =
-      routeFilter === 'all'
-        ? JEEP_ROUTES
+      routeFilter === 'none'
+        ? []
         : JEEP_ROUTES.filter((route) => route.id === routeFilter);
 
     const visibleStopIds = new Set<string>();
@@ -538,8 +532,8 @@ export function CampusMap({
       L.polyline(coords, {
         renderer: canvasRenderer,
         color: casingColor,
-        weight: routeFilter === 'all' ? 5.5 : 8,
-        opacity: 0.85,
+        weight: 8,
+        opacity: 0.88,
         lineJoin: 'round',
         interactive: false,
       }).addTo(layer);
@@ -547,48 +541,39 @@ export function CampusMap({
       L.polyline(coords, {
         renderer: canvasRenderer,
         color: route.colorHex,
-        weight: routeFilter === 'all' ? 3 : 5,
-        opacity: routeFilter === 'all' ? 0.82 : 0.95,
+        weight: 5,
+        opacity: 0.95,
         lineJoin: 'round',
         interactive: false,
       }).addTo(layer);
 
-      if (routeFilter !== 'all') {
-        L.polyline(coords, {
-          renderer: svgRenderer,
-          color: flowColor,
-          weight: 2.5,
-          opacity: 0.9,
-          dashArray: '6 16',
-          className: 'jeep-flow-line',
-          interactive: false,
-        }).addTo(layer);
+      L.polyline(coords, {
+        renderer: svgRenderer,
+        color: flowColor,
+        weight: 2.5,
+        opacity: 0.9,
+        dashArray: '6 16',
+        className: 'jeep-flow-line',
+        interactive: false,
+      }).addTo(layer);
 
-        const arrows = sampleRouteArrows(coords, 380);
-        for (const arrow of arrows) {
-          const arrowOpts: RotatableMarkerOptions = {
-            icon: createRouteArrowIcon(route.colorHex),
-            rotation: degToRad(arrow.bearing),
-            rotateWithView: true,
-            interactive: false,
-            zIndexOffset: 100,
-          };
-          L.marker([arrow.lat, arrow.lng], arrowOpts).addTo(layer);
-        }
+      const arrows = sampleRouteArrows(coords, 380);
+      for (const arrow of arrows) {
+        const arrowOpts: RotatableMarkerOptions = {
+          icon: createRouteArrowIcon(route.colorHex),
+          rotation: degToRad(arrow.bearing),
+          rotateWithView: true,
+          interactive: false,
+          zIndexOffset: 100,
+        };
+        L.marker([arrow.lat, arrow.lng], arrowOpts).addTo(layer);
       }
     }
 
     for (const stop of STOPS) {
       const isSelectedPin = stop.id === originId || stop.id === destinationId;
-      if (
-        routeFilter === 'all' &&
-        !isSelectedPin &&
-        stop.zone !== 'Hangouts' &&
-        stop.zone !== 'Gate & Terminal'
-      ) {
-        continue;
-      }
-      if (routeFilter !== 'all' && !visibleStopIds.has(stop.id) && !isSelectedPin) continue;
+      if (routeFilter === 'none' && !isSelectedPin) continue;
+      if (routeFilter !== 'none' && !visibleStopIds.has(stop.id) && !isSelectedPin) continue;
 
       if (stop.id === originId) {
         const coneBearing = userHeading ?? 0;
@@ -633,9 +618,9 @@ export function CampusMap({
       marker.bindPopup(popupEl);
     }
 
-    if (routeFilter === 'all' && !userLocation) {
+    if (routeFilter === 'none' && !userLocation) {
       map.setView(UPD_CENTER, isMobile ? 14.5 : 15);
-    } else if (routeFilter !== 'all' && overviewPoints.length >= 2) {
+    } else if (routeFilter !== 'none' && overviewPoints.length >= 2) {
       map.fitBounds(L.latLngBounds(overviewPoints), fitOptions);
     }
   }, [selectedPlan, originId, destinationId, routeFilter, userLocation]);
