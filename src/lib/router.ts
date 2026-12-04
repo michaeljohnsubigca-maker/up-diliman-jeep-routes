@@ -9,11 +9,13 @@ import {
   type Stop,
 } from '../data/routes';
 import { bearingToCardinal, computeBearingDegrees } from './compass';
+import { findWalkPath } from './walkRouter';
 
 export interface WalkLeg {
   type: 'walk';
   from: Stop;
   to: Stop;
+  path: [number, number][];
   distanceMeters: number;
   minutes: number;
 }
@@ -239,13 +241,14 @@ function buildJeepLeg(route: JeepRoute, stops: Stop[]): JeepLeg {
 
 function makeWalkLeg(from: Stop, to: Stop): WalkLeg | null {
   if (from.id === to.id) return null;
-  const dist = walkDistanceMeters(from, to);
+  const walk = findWalkPath(from, to);
   return {
     type: 'walk',
     from,
     to,
-    distanceMeters: dist,
-    minutes: walkMinutes(dist),
+    path: walk.path,
+    distanceMeters: walk.distanceMeters,
+    minutes: walkMinutes(walk.distanceMeters),
   };
 }
 
@@ -333,13 +336,16 @@ function summarizePlan(
 
   const firstLeg = legs[0];
   let initialBearing = 0;
-  if (firstLeg.type === 'walk') {
+  if (firstLeg.path.length > 1) {
+    initialBearing = computeBearingDegrees(
+      firstLeg.path[0],
+      firstLeg.path[Math.min(2, firstLeg.path.length - 1)],
+    );
+  } else if (firstLeg.type === 'walk') {
     initialBearing = computeBearingDegrees(
       [firstLeg.from.lat, firstLeg.from.lng],
       [firstLeg.to.lat, firstLeg.to.lng],
     );
-  } else if (firstLeg.path.length > 1) {
-    initialBearing = computeBearingDegrees(firstLeg.path[0], firstLeg.path[1]);
   }
 
   return {

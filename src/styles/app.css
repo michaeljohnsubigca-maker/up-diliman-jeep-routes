@@ -108,11 +108,7 @@ a:focus-visible {
   font-family: var(--font-sans);
 }
 
-/* Simplified map palette so route lanes stay primary */
-.leaflet-tile-pane {
-  filter: saturate(0.72) contrast(0.96) brightness(1.03);
-}
-
+/* Keep light-mode tiles unfiltered so mobile GPU compositing stays at 60fps */
 @media (prefers-color-scheme: dark) {
   .leaflet-tile-pane {
     filter: invert(100%) hue-rotate(180deg) saturate(0.55) brightness(0.92) contrast(0.92);
@@ -122,6 +118,11 @@ a:focus-visible {
 /* Directional Flow Animation along Jeepney Route Polylines */
 .jeep-flow-line {
   pointer-events: none;
+}
+
+.map-stage-wrap.is-interacting .jeep-flow-line {
+  opacity: 0 !important;
+  animation-play-state: paused !important;
 }
 
 @keyframes jeep-flow {
@@ -134,7 +135,7 @@ a:focus-visible {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .map-stage-wrap:not(.is-animation-paused) .jeep-flow-line {
+  .map-stage-wrap:not(.is-interacting) .jeep-flow-line {
     animation: jeep-flow 0.9s linear infinite;
   }
 }

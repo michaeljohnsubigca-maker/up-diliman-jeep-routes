@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { findNearestStop, findRoutes, getRoutePolylineCoords } from './router';
+import { SEGMENT_GEOMETRY } from '../data/roadGeometry';
+import { STOP_BY_ID } from '../data/routes';
+import { findNearestStop, findRoutes, getRoutePolylineCoords, haversineMeters } from './router';
+import { findWalkPath } from './walkRouter';
 
 describe('UP Diliman jeep routing engine', () => {
   it('returns empty when origin and destination are identical or unknown', () => {
@@ -79,5 +82,27 @@ describe('UP Diliman jeep routing engine', () => {
     const nearest = findNearestStop(14.65252, 121.07069);
     expect(nearest.stop.id).toBe('palma-hall');
     expect(nearest.distanceMeters).toBeLessThan(100);
+  });
+
+  it('follows curved Quirino Avenue OSM road geometry between Vargas/OUR and NSRI/Stat', () => {
+    const seg = SEGMENT_GEOMETRY['vargas-our->nsri-stat'];
+    expect(seg).toBeDefined();
+    expect(seg.length).toBeGreaterThanOrEqual(10);
+  });
+
+  it('routes campus walking paths along OSM walkways and connects all the way to pin B', () => {
+    const palma = STOP_BY_ID['palma-hall'];
+    const amphi = STOP_BY_ID['amphitheater'];
+    const walk = findWalkPath(palma, amphi);
+    expect(walk.path.length).toBeGreaterThanOrEqual(8);
+    expect(haversineMeters(palma, { lat: walk.path[0][0], lng: walk.path[0][1] })).toBeLessThan(15);
+    const last = walk.path[walk.path.length - 1];
+    expect(haversineMeters(amphi, { lat: last[0], lng: last[1] })).toBeLessThan(15);
+
+    const bahay = STOP_BY_ID['bahay-ng-alumni'];
+    const walk2 = findWalkPath(bahay, amphi);
+    expect(walk2.path.length).toBeGreaterThanOrEqual(6);
+    const last2 = walk2.path[walk2.path.length - 1];
+    expect(haversineMeters(amphi, { lat: last2[0], lng: last2[1] })).toBeLessThan(15);
   });
 });

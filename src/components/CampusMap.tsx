@@ -7,7 +7,7 @@ import { Locate, RotateCcw, RotateCw } from 'lucide-react';
 import { JEEP_ROUTES, STOP_BY_ID, STOPS, type RouteId } from '../data/routes';
 import { bearingToCardinal, sampleRouteArrows } from '../lib/compass';
 import type { LatLngPoint } from '../lib/externalMaps';
-import { getRoutePolylineCoords, haversineMeters, type JourneyPlan } from '../lib/router';
+import { getRoutePolylineCoords, type JourneyPlan } from '../lib/router';
 import { ICON_SIZE, ICON_STROKE } from '../styles/constants';
 
 interface CampusMapProps {
@@ -130,7 +130,10 @@ export function CampusMap({
   onPickStop,
 }: CampusMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const wrapRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<RotatableMap | null>(null);
+  const canvasRendererRef = useRef<L.Canvas | null>(null);
+  const svgRendererRef = useRef<L.SVG | null>(null);
   const routeLayerRef = useRef<L.LayerGroup | null>(null);
   const userLayerRef = useRef<L.LayerGroup | null>(null);
   const coneMarkerRef = useRef<L.Marker | null>(null);
@@ -149,6 +152,14 @@ export function CampusMap({
       center: UPD_CENTER,
       zoom: 15,
       zoomControl: false,
+      zoomSnap: 0.25,
+      zoomDelta: 0.5,
+      wheelPxPerZoomLevel: 100,
+      wheelDebounceTime: 15,
+      bounceAtZoomLimits: false,
+      inertiaDeceleration: 2400,
+      inertiaMaxSpeed: 1800,
+      preferCanvas: true,
       rotate: true,
       touchRotate: true,
       shiftKeyRotate: true,
@@ -156,6 +167,8 @@ export function CampusMap({
     };
 
     const map = L.map(el, mapOptions) as RotatableMap;
+    canvasRendererRef.current = L.canvas({ padding: 0.5 }).addTo(map);
+    svgRendererRef.current = L.svg({ padding: 0.5 }).addTo(map);
 
     L.control.zoom({ position: 'topright' }).addTo(map);
 
@@ -165,6 +178,9 @@ export function CampusMap({
         subdomains: 'abc',
         attribution: '&copy; OpenStreetMap contributors, Humanitarian style',
         maxZoom: 19,
+        updateWhenZooming: false,
+        updateWhenIdle: false,
+        keepBuffer: 4,
       },
     ).addTo(map);
 
@@ -182,7 +198,16 @@ export function CampusMap({
       const deg = map.getBearing ? map.getBearing() : 0;
       setMapBearing(((deg % 360) + 360) % 360);
     };
+    const handleInteractStart = () => {
+      wrapRef.current?.classList.add('is-interacting');
+    };
+    const handleInteractEnd = () => {
+      wrapRef.current?.classList.remove('is-interacting');
+    };
+
     map.on('rotate', handleRotate);
+    map.on('zoomstart movestart rotatestart', handleInteractStart);
+    map.on('zoomend moveend rotateend', handleInteractEnd);
 
     routeLayerRef.current = L.layerGroup().addTo(map);
     userLayerRef.current = L.layerGroup().addTo(map);
@@ -190,8 +215,21 @@ export function CampusMap({
 
     return () => {
       map.off('rotate', handleRotate);
+      map.off('zoomstart movestart rotatestart', handleInteractStart);
+      map.off('zoomend moveend rotateend', handleInteractEnd);
+      routeLayerRef.current?.clearLayers();
+      userLayerRef.current?.clearLayers();
+      const canvas = canvasRendererRef.current as
+        | (L.Canvas & { _redrawRequest?: number | null })
+        | null;
+      if (canvas?._redrawRequest) {
+        L.Util.cancelAnimFrame(canvas._redrawRequest);
+        canvas._redrawRequest = null;
+      }
       map.remove();
       mapRef.current = null;
+      canvasRendererRef.current = null;
+      svgRendererRef.current = null;
       routeLayerRef.current = null;
       userLayerRef.current = null;
       coneMarkerRef.current = null;
@@ -319,11 +357,12 @@ export function CampusMap({
   useEffect(() => {
     const map = mapRef.current;
     const layer = routeLayerRef.current;
+    const canvasRenderer = canvasRendererRef.current ?? undefined;
+    const svgRenderer = svgRendererRef.current ?? undefined;
     if (!map || !layer) return;
 
     layer.clearLayers();
     coneMarkerRef.current = null;
-    const controller = new AbortController();
 
     const isMobile = window.innerWidth < 768;
     const fitOptions: L.FitBoundsOptions = isMobile
@@ -339,64 +378,55 @@ export function CampusMap({
 
       for (const leg of selectedPlan.legs) {
         if (leg.type === 'walk') {
-          const fallbackPts: [number, number][] = [
-            [leg.from.lat, leg.from.lng],
-            [leg.to.lat, leg.to.lng],
-          ];
-          boundsPoints.push(...fallbackPts);
+          const walkPts = leg.path;
+          boundsPoints.push(...walkPts);
 
-          const walkLine = L.polyline(fallbackPts, {
+          L.polyline(walkPts, {
+            renderer: canvasRenderer,
+            color: casingColor,
+            weight: 7,
+            opacity: 0.85,
+            lineJoin: 'round',
+            lineCap: 'round',
+            interactive: false,
+          }).addTo(layer);
+
+          L.polyline(walkPts, {
+            renderer: canvasRenderer,
             color: walkColor,
             weight: 4,
             dashArray: '4 8',
-            opacity: 0.85,
+            opacity: 0.92,
+            lineJoin: 'round',
+            lineCap: 'round',
+            interactive: false,
           }).addTo(layer);
-
-          // Snap walking paths to OSM pedestrian walkways when OSRM does not produce a gate detour
-          const directDist = haversineMeters(leg.from, leg.to);
-          const walkUrl = `https://router.project-osrm.org/route/v1/foot/${leg.from.lng},${leg.from.lat};${leg.to.lng},${leg.to.lat}?overview=full&geometries=geojson`;
-          fetch(walkUrl, { signal: controller.signal })
-            .then((r) => (r.ok ? r.json() : null))
-            .then((data) => {
-              const route = data?.routes?.[0];
-              const coords = route?.geometry?.coordinates;
-              const roadDist = route?.distance;
-              if (
-                Array.isArray(coords) &&
-                coords.length > 1 &&
-                typeof roadDist === 'number' &&
-                roadDist <= Math.max(450, directDist * 2.4) &&
-                !controller.signal.aborted
-              ) {
-                walkLine.setLatLngs(
-                  coords.map(([lng, lat]: [number, number]) => [lat, lng] as [number, number]),
-                );
-              }
-            })
-            .catch(() => {
-              // Keep direct footpath fallback silently when offline or aborted
-            });
         } else {
           const pts = leg.path;
           boundsPoints.push(...pts);
 
           L.polyline(pts, {
+            renderer: canvasRenderer,
             color: casingColor,
             weight: 9,
             opacity: 0.92,
             lineJoin: 'round',
             lineCap: 'round',
+            interactive: false,
           }).addTo(layer);
 
           L.polyline(pts, {
+            renderer: canvasRenderer,
             color: leg.route.colorHex,
             weight: 5.5,
             opacity: 0.96,
             lineJoin: 'round',
             lineCap: 'round',
+            interactive: false,
           }).addTo(layer);
 
           L.polyline(pts, {
+            renderer: svgRenderer,
             color: flowColor,
             weight: 2.5,
             opacity: 0.9,
@@ -405,7 +435,7 @@ export function CampusMap({
             interactive: false,
           }).addTo(layer);
 
-          const arrows = sampleRouteArrows(pts, 280);
+          const arrows = sampleRouteArrows(pts, 320);
           for (const arrow of arrows) {
             const arrowOpts: RotatableMarkerOptions = {
               icon: createRouteArrowIcon(leg.route.colorHex),
@@ -419,8 +449,13 @@ export function CampusMap({
 
           for (let i = 1; i < leg.stops.length - 1; i++) {
             const stop = leg.stops[i];
-            L.marker([stop.lat, stop.lng], {
-              icon: createDotIcon(leg.route.colorHex),
+            L.circleMarker([stop.lat, stop.lng], {
+              renderer: canvasRenderer,
+              radius: 4.5,
+              color: leg.route.colorHex,
+              weight: 2,
+              fillColor: casingColor,
+              fillOpacity: 1,
             })
               .bindTooltip(stop.shortName, { direction: 'top', offset: [0, -6] })
               .addTo(layer);
@@ -477,10 +512,10 @@ export function CampusMap({
       if (boundsPoints.length >= 2) {
         map.fitBounds(L.latLngBounds(boundsPoints), fitOptions);
       }
-      return () => controller.abort();
+      return;
     }
 
-    // Overview mode: draw road-snapped loops
+    // Overview mode: draw road-snapped loops on Canvas for smooth 60fps zoom & pinch
     const visibleRoutes =
       routeFilter === 'all'
         ? JEEP_ROUTES
@@ -495,21 +530,26 @@ export function CampusMap({
       route.stopIds.forEach((id) => visibleStopIds.add(id));
 
       L.polyline(coords, {
+        renderer: canvasRenderer,
         color: casingColor,
         weight: routeFilter === 'all' ? 5.5 : 8,
         opacity: 0.85,
         lineJoin: 'round',
+        interactive: false,
       }).addTo(layer);
 
       L.polyline(coords, {
+        renderer: canvasRenderer,
         color: route.colorHex,
         weight: routeFilter === 'all' ? 3 : 5,
         opacity: routeFilter === 'all' ? 0.82 : 0.95,
         lineJoin: 'round',
+        interactive: false,
       }).addTo(layer);
 
       if (routeFilter !== 'all') {
         L.polyline(coords, {
+          renderer: svgRenderer,
           color: flowColor,
           weight: 2.5,
           opacity: 0.9,
@@ -518,7 +558,7 @@ export function CampusMap({
           interactive: false,
         }).addTo(layer);
 
-        const arrows = sampleRouteArrows(coords, 360);
+        const arrows = sampleRouteArrows(coords, 380);
         for (const arrow of arrows) {
           const arrowOpts: RotatableMarkerOptions = {
             icon: createRouteArrowIcon(route.colorHex),
@@ -592,8 +632,6 @@ export function CampusMap({
     } else if (routeFilter !== 'all' && overviewPoints.length >= 2) {
       map.fitBounds(L.latLngBounds(overviewPoints), fitOptions);
     }
-
-    return () => controller.abort();
   }, [selectedPlan, originId, destinationId, routeFilter, userLocation]);
 
   const isRotated = Math.abs(mapBearing) > 1 && Math.abs(mapBearing - 360) > 1;
@@ -605,7 +643,7 @@ export function CampusMap({
     : mapBearing;
 
   return (
-    <div className="map-stage-wrap">
+    <div ref={wrapRef} className="map-stage-wrap">
       <div ref={containerRef} className="map-stage" aria-label="UP Diliman campus jeep map" />
 
       <div className="map-compass-dock">
