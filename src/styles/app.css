@@ -910,12 +910,12 @@ a:focus-visible {
   color: var(--text-muted);
 }
 
-/* External Maps Handoff */
+/* External Maps Handoff (always single-line) */
 .external-maps-bar {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   padding-top: var(--space-3);
   border-top: 1px solid var(--hairline);
 }
@@ -924,14 +924,25 @@ a:focus-visible {
   font-size: var(--text-11);
   font-weight: var(--weight-medium);
   color: var(--text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.external-maps-actions {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
 }
 
 .ext-link {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-1);
-  min-block-size: 34px;
-  padding: var(--space-1) var(--space-3);
+  justify-content: center;
+  gap: 5px;
+  min-block-size: 36px;
+  padding: var(--space-1) 6px;
   border-radius: var(--radius-sm);
   background: var(--bg-subtle);
   border: 1px solid var(--hairline);
@@ -940,7 +951,15 @@ a:focus-visible {
   color: var(--text-primary);
   text-decoration: none;
   white-space: nowrap;
-  transition: background-color var(--duration-fast) var(--ease-out), transform 120ms var(--ease-out);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background-color var(--duration-fast) var(--ease-out), border-color var(--duration-fast) var(--ease-out), transform 120ms var(--ease-out);
+}
+
+.ext-link-logo {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
 }
 
 .ext-link:active {
@@ -1276,6 +1295,210 @@ a:focus-visible {
 }
 
 /* ==========================================================================
+   Buy Me a Coffee Widget (Web: top-right corner pill, Mobile: bottom-right FAB + whisper)
+   ========================================================================== */
+
+.coffee-dock {
+  position: fixed;
+  top: var(--space-4);
+  right: var(--space-4);
+  z-index: 1080;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  transition: transform var(--duration-sheet) var(--ease-out);
+}
+
+.coffee-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: 40px;
+  padding: 6px var(--space-3) 6px 8px;
+  border-radius: var(--radius-full);
+  background: var(--glass-bg-elevated);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  color: var(--text-primary);
+  font-size: var(--text-12);
+  font-weight: var(--weight-medium);
+  line-height: 1.25;
+  transition: background-color var(--duration-fast) var(--ease-out), border-color var(--duration-fast) var(--ease-out), transform 120ms var(--ease-out);
+}
+
+.coffee-pill-btn:active {
+  transform: scale(0.96);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .coffee-pill-btn:hover {
+    background: var(--bg-surface);
+    border-color: var(--hairline-strong);
+  }
+}
+
+.coffee-icon-badge {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-full);
+  background: var(--coffee-bg);
+  color: var(--coffee-text);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.coffee-fab-wrap {
+  display: none;
+}
+
+/* Native Modal Dialogs (Scroll Containment + Top-Layer Entry Animation) */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.coffee-dialog {
+  width: min(360px, calc(100% - var(--space-6)));
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-float);
+  overflow: hidden;
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 180ms;
+  transition-timing-function: var(--ease-out);
+  transition-behavior: allow-discrete;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .coffee-dialog {
+    transform: scale(0.94);
+  }
+}
+
+.coffee-dialog[open] {
+  opacity: 1;
+}
+
+@starting-style {
+  .coffee-dialog[open] {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .coffee-dialog[open] {
+    transform: scale(1);
+  }
+
+  @starting-style {
+    .coffee-dialog[open] {
+      transform: scale(0.94);
+    }
+  }
+}
+
+.coffee-dialog::backdrop {
+  background-color: transparent;
+  transition-property: background-color, display, overlay;
+  transition-duration: 180ms;
+  transition-timing-function: var(--ease-out);
+  transition-behavior: allow-discrete;
+}
+
+.coffee-dialog[open]::backdrop {
+  background-color: var(--backdrop-scrim);
+}
+
+@starting-style {
+  .coffee-dialog[open]::backdrop {
+    background-color: transparent;
+  }
+}
+
+.coffee-dialog-body {
+  padding: var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.coffee-dialog-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.coffee-dialog-title {
+  margin: 0;
+  font-size: var(--text-16);
+  font-weight: var(--weight-semibold);
+  color: var(--text-primary);
+  line-height: var(--leading-tight);
+}
+
+.coffee-dialog-text {
+  margin: 0;
+  font-size: var(--text-14);
+  color: var(--text-secondary);
+  line-height: var(--leading-normal);
+}
+
+.coffee-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.coffee-btn-secondary,
+.coffee-btn-primary {
+  min-block-size: var(--control-sm);
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-13);
+  font-weight: var(--weight-semibold);
+  transition: background-color var(--duration-fast) var(--ease-out), transform 120ms var(--ease-out);
+}
+
+.coffee-btn-secondary {
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+  border: 1px solid var(--hairline);
+}
+
+.coffee-btn-secondary:active,
+.coffee-btn-primary:active {
+  transform: scale(0.96);
+}
+
+.coffee-btn-primary {
+  background: var(--coffee-bg);
+  color: var(--coffee-text);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .coffee-btn-secondary:hover {
+    background: var(--bg-hover);
+  }
+
+  .coffee-btn-primary:hover {
+    background: var(--coffee-hover);
+  }
+}
+
+/* ==========================================================================
    Mobile Layout (< 768px): Exact Mockup Fidelity + Hybrid Results Bottom Sheet
    ========================================================================== */
 
@@ -1313,6 +1536,69 @@ a:focus-visible {
 
   .map-controls-dock.has-bottom-sheet {
     transform: translateY(-72px);
+  }
+
+  /* Mobile Coffee FAB (bottom-right, same 44px size as rotate buttons + occasional whisper pill) */
+  .coffee-dock {
+    top: auto;
+    right: max(var(--space-3), env(safe-area-inset-right, 0px));
+    bottom: calc(var(--space-5) + env(safe-area-inset-bottom, 0px));
+  }
+
+  .coffee-dock.has-bottom-sheet {
+    transform: translateY(-72px);
+  }
+
+  .coffee-pill-btn {
+    display: none;
+  }
+
+  .coffee-fab-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+
+  .coffee-fab {
+    width: var(--control-md);
+    height: var(--control-md);
+    border-radius: var(--radius-full);
+    background: var(--coffee-bg);
+    color: var(--coffee-text);
+    box-shadow: var(--shadow-float);
+    display: grid;
+    place-items: center;
+    transition: background-color var(--duration-fast) var(--ease-out), transform 120ms var(--ease-out);
+  }
+
+  .coffee-fab:active {
+    transform: scale(0.92);
+  }
+
+  .coffee-nudge {
+    position: absolute;
+    right: calc(100% + 10px);
+    top: 50%;
+    transform: translateY(-50%) translateX(6px);
+    padding: 6px var(--space-3);
+    border-radius: var(--radius-full);
+    background: var(--glass-bg-elevated);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--shadow-float);
+    color: var(--text-primary);
+    font-size: var(--text-12);
+    font-weight: var(--weight-medium);
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 220ms var(--ease-out), transform 220ms var(--ease-out);
+  }
+
+  .coffee-nudge.is-visible {
+    opacity: 1;
+    transform: translateY(-50%) translateX(0);
   }
 
   /* Hybrid Bottom Sheet for Turn-by-Turn Route Results */
@@ -1405,8 +1691,19 @@ a:focus-visible {
   .zoom-btn,
   .map-ctrl-circle,
   .compass-needle,
-  .results-shell {
+  .results-shell,
+  .coffee-dock,
+  .coffee-pill-btn,
+  .coffee-fab,
+  .coffee-nudge,
+  .coffee-btn-secondary,
+  .coffee-btn-primary {
     transition: none;
+  }
+
+  .coffee-dialog,
+  .coffee-dialog::backdrop {
+    transition-duration: 100ms;
   }
 
   .rail-locate-btn.is-locating svg {

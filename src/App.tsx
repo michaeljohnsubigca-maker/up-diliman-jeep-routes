@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUpDown, LocateFixed, MapPin, Search } from 'lucide-react';
 import { CampusMap } from './components/CampusMap';
+import { CoffeeSupport } from './components/CoffeeSupport';
 import { RouteResults } from './components/RouteResults';
 import { RoutesDialog } from './components/RoutesDialog';
 import { StopCombobox } from './components/StopCombobox';
@@ -320,6 +321,8 @@ export function App() {
         onPickStop={handlePickFromMap}
         onOpenGuide={() => setGuideOpen(true)}
       />
+
+      <CoffeeSupport hasBottomSheet={Boolean(activePlan)} />
 
       <RoutesDialog open={guideOpen} onClose={() => setGuideOpen(false)} />
     </main>

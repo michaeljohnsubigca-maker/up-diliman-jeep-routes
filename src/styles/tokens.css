@@ -109,6 +109,9 @@
   --map-ctrl-guide-bg: #a58465;
   --map-ctrl-guide-hover: #8f6f52;
   --map-ctrl-guide-text: #ffffff;
+  --coffee-bg: #ffdd00;
+  --coffee-hover: #f2cf00;
+  --coffee-text: #111827;
 
   /* Map pins & compass */
   --pin-origin-bg: #0f172a;

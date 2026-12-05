@@ -4,7 +4,6 @@ import {
   Bus,
   ChevronDown,
   ChevronUp,
-  ExternalLink,
   Footprints,
   MapPinCheck,
   Navigation,
@@ -255,33 +254,88 @@ export function RouteResults({
 
           <div className="external-maps-bar" aria-label="Open route in external maps">
             <span className="external-maps-label">Open in</span>
-            <a
-              href={externalLinks.googleMaps}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="ext-link"
-            >
-              <span>Google Maps</span>
-              <ExternalLink size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
-            </a>
-            <a
-              href={externalLinks.appleMaps}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="ext-link"
-            >
-              <span>Apple Maps</span>
-              <ExternalLink size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
-            </a>
-            <a
-              href={externalLinks.waze}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="ext-link"
-            >
-              <span>Waze</span>
-              <ExternalLink size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
-            </a>
+            <div className="external-maps-actions">
+              <a
+                href={externalLinks.googleMaps}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="ext-link"
+                aria-label="Open in Google Maps"
+                title="Google Maps"
+              >
+                <svg
+                  className="ext-link-logo"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7Z"
+                    fill="#34A853"
+                  />
+                  <path
+                    d="M12 2C8.13 2 5 5.13 5 9c0 1.8.68 3.68 1.66 5.42L12 9V2Z"
+                    fill="#EA4335"
+                  />
+                  <path
+                    d="M12 2v7l5.34 5.42C18.32 12.68 19 10.8 19 9c0-3.87-3.13-7-7-7Z"
+                    fill="#4285F4"
+                  />
+                  <circle cx="12" cy="9" r="2.75" fill="#FFFFFF" />
+                </svg>
+                <span>Google</span>
+              </a>
+              <a
+                href={externalLinks.appleMaps}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="ext-link"
+                aria-label="Open in Apple Maps"
+                title="Apple Maps"
+              >
+                <svg
+                  className="ext-link-logo"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <rect x="2" y="2" width="20" height="20" rx="5" fill="#34C759" />
+                  <path d="M2 13h20v4H2v-4Z" fill="#007AFF" />
+                  <path d="M13 2h4v20h-4V2Z" fill="#FFFFFF" />
+                  <circle cx="15" cy="15" r="3" fill="#007AFF" stroke="#FFFFFF" strokeWidth="1.5" />
+                </svg>
+                <span>Apple</span>
+              </a>
+              <a
+                href={externalLinks.waze}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="ext-link"
+                aria-label="Open in Waze"
+                title="Waze"
+              >
+                <svg
+                  className="ext-link-logo"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M12.5 4C7.8 4 4.5 7.1 4.5 11.1c0 1.4.4 2.7 1.1 3.7-.3.7-.9 1.3-1.6 1.6.9.7 2.2 1.1 3.7 1.1h.4a2.2 2.2 0 0 0 4.3.2h2.2a2.2 2.2 0 0 0 4.2-.6c1.1-1.3 1.7-3.1 1.7-5.2C20.5 7.4 17.1 4 12.5 4Z"
+                    fill="#33CCFF"
+                  />
+                  <circle cx="10" cy="10.5" r="1.2" fill="#111827" />
+                  <circle cx="15" cy="10.5" r="1.2" fill="#111827" />
+                  <path
+                    d="M9.6 13.4c.8.9 2.1 1.4 3.4 1.4 1.3 0 2.4-.5 3.1-1.4"
+                    stroke="#111827"
+                    strokeWidth="1.5"
+                    strokeLinecap="round"
+                  />
+                </svg>
+                <span>Waze</span>
+              </a>
+            </div>
           </div>
         </div>
       </div>
