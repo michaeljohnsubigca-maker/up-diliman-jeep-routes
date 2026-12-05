@@ -3,7 +3,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import '../lib/setupLeafletGlobal';
 import 'leaflet-rotate';
-import { Locate, RotateCcw, RotateCw } from 'lucide-react';
+import { BookOpen, Minus, Plus, RotateCcw, RotateCw } from 'lucide-react';
 import { JEEP_ROUTES, STOP_BY_ID, STOPS, type RouteId } from '../data/routes';
 import { bearingToCardinal, sampleRouteArrows } from '../lib/compass';
 import type { LatLngPoint } from '../lib/externalMaps';
@@ -17,6 +17,7 @@ interface CampusMapProps {
   routeFilter: RouteId | 'none';
   userLocation: LatLngPoint | null;
   onPickStop: (role: 'origin' | 'destination', stopId: string) => void;
+  onOpenGuide: () => void;
 }
 
 interface DeviceOrientationWithWebkit extends DeviceOrientationEvent {
@@ -128,6 +129,7 @@ export function CampusMap({
   routeFilter,
   userLocation,
   onPickStop,
+  onOpenGuide,
 }: CampusMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
@@ -169,8 +171,6 @@ export function CampusMap({
     const map = L.map(el, mapOptions) as RotatableMap;
     canvasRendererRef.current = L.canvas({ padding: 0.5 }).addTo(map);
     svgRendererRef.current = L.svg({ padding: 0.5 }).addTo(map);
-
-    L.control.zoom({ position: 'topright' }).addTo(map);
 
     const tileLayer = L.tileLayer(
       'https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png',
@@ -263,7 +263,6 @@ export function CampusMap({
 
   const handleCompassTap = async () => {
     const map = mapRef.current;
-    // If map is rotated away from North, tapping resets North-up first
     if (map?.setBearing && Math.abs(mapBearing) > 1 && Math.abs(mapBearing - 360) > 1) {
       map.setBearing(0);
       setMapBearing(0);
@@ -300,7 +299,15 @@ export function CampusMap({
     setMapBearing(next);
   };
 
-  // User shared GPS marker + live facing beam when no Point A stop is selected
+  const handleZoomIn = () => {
+    mapRef.current?.zoomIn();
+  };
+
+  const handleZoomOut = () => {
+    mapRef.current?.zoomOut();
+  };
+
+  // User shared GPS marker + live facing beam
   useEffect(() => {
     const map = mapRef.current;
     const layer = userLayerRef.current;
@@ -366,11 +373,11 @@ export function CampusMap({
 
     const isMobile = window.innerWidth < 768;
     const fitOptions: L.FitBoundsOptions = isMobile
-      ? { paddingTopLeft: [28, 86], paddingBottomRight: [28, 232], maxZoom: 16 }
-      : { paddingTopLeft: [420, 48], paddingBottomRight: [48, 48], maxZoom: 16 };
+      ? { paddingTopLeft: [68, 224], paddingBottomRight: [24, 96], maxZoom: 16 }
+      : { paddingTopLeft: [428, 48], paddingBottomRight: [80, 48], maxZoom: 16 };
 
     const casingColor = getCssToken('--casing-color', '#ffffff');
-    const walkColor = getCssToken('--text-secondary', '#4b5563');
+    const walkColor = getCssToken('--text-secondary', '#334155');
     const flowColor = getCssToken('--pin-text', '#ffffff');
 
     if (selectedPlan) {
@@ -515,7 +522,7 @@ export function CampusMap({
       return;
     }
 
-    // Idle / single-route preview mode: keep map clean like Google Maps until a trip or single loop is selected
+    // Idle / single-route preview mode
     const visibleRoutes =
       routeFilter === 'none'
         ? []
@@ -637,10 +644,35 @@ export function CampusMap({
     <div ref={wrapRef} className="map-stage-wrap">
       <div ref={containerRef} className="map-stage" aria-label="UP Diliman campus jeep map" />
 
-      <div className="map-compass-dock">
+      <div
+        className={`map-controls-dock${selectedPlan ? ' has-bottom-sheet' : ''}`}
+        role="toolbar"
+        aria-label="Map controls"
+      >
+        <div className="zoom-stack" role="group" aria-label="Zoom map">
+          <button
+            type="button"
+            className="zoom-btn"
+            aria-label="Zoom in"
+            title="Zoom in"
+            onClick={handleZoomIn}
+          >
+            <Plus size={ICON_SIZE.sm} strokeWidth={2.2} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="zoom-btn"
+            aria-label="Zoom out"
+            title="Zoom out"
+            onClick={handleZoomOut}
+          >
+            <Minus size={ICON_SIZE.sm} strokeWidth={2.2} aria-hidden="true" />
+          </button>
+        </div>
+
         <button
           type="button"
-          className="compass-btn"
+          className="map-ctrl-circle"
           aria-pressed={compassActive || isRotated}
           aria-label={
             isRotated
@@ -666,44 +698,36 @@ export function CampusMap({
           <span className="compass-label tabular">{compassLabel}</span>
         </button>
 
-        <div className="rotate-controls" role="group" aria-label="Rotate map">
-          <button
-            type="button"
-            className="rotate-btn"
-            aria-label="Rotate map left 45 degrees"
-            title="Rotate map left"
-            onClick={() => rotateBy(-45)}
-          >
-            <RotateCcw size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className="rotate-btn"
-            aria-label="Rotate map right 45 degrees"
-            title="Rotate map right"
-            onClick={() => rotateBy(45)}
-          >
-            <RotateCw size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
-          </button>
-        </div>
-      </div>
+        <button
+          type="button"
+          className="map-ctrl-circle"
+          aria-label="Rotate map left 45 degrees"
+          title="Rotate map left"
+          onClick={() => rotateBy(-45)}
+        >
+          <RotateCcw size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
+        </button>
 
-      {userLocation && (
-        <div className="map-action-bar">
-          <button
-            type="button"
-            className="map-pill-btn"
-            onClick={() => {
-              mapRef.current?.setView([userLocation.lat, userLocation.lng], 16, {
-                animate: true,
-              });
-            }}
-          >
-            <Locate size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
-            <span>Center</span>
-          </button>
-        </div>
-      )}
+        <button
+          type="button"
+          className="map-ctrl-circle"
+          aria-label="Rotate map right 45 degrees"
+          title="Rotate map right"
+          onClick={() => rotateBy(45)}
+        >
+          <RotateCw size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
+        </button>
+
+        <button
+          type="button"
+          className="map-ctrl-circle is-guide"
+          aria-label="Open jeepney routes guide"
+          title="Jeepney routes guide"
+          onClick={onOpenGuide}
+        >
+          <BookOpen size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
+        </button>
+      </div>
     </div>
   );
 }

@@ -1,25 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ArrowRight,
-  ArrowUpDown,
-  BookOpen,
-  ChevronDown,
-  ChevronUp,
-  LocateFixed,
-} from 'lucide-react';
+import { ArrowUpDown, LocateFixed, MapPin, Search } from 'lucide-react';
 import { CampusMap } from './components/CampusMap';
 import { RouteResults } from './components/RouteResults';
 import { RoutesDialog } from './components/RoutesDialog';
 import { StopCombobox } from './components/StopCombobox';
-import {
-  JEEP_ROUTES,
-  QUICK_PRESETS,
-  STOP_BY_ID,
-  type RouteId,
-} from './data/routes';
+import { JEEP_ROUTES, STOP_BY_ID, type RouteId } from './data/routes';
 import type { LatLngPoint } from './lib/externalMaps';
 import { findNearestStop, findRoutes } from './lib/router';
 import { ICON_SIZE, ICON_STROKE } from './styles/constants';
+
+const ROUTE_PILL_LABELS: Record<RouteId, string> = {
+  ikot: 'IKOT',
+  philcoa: 'PhilCOA',
+  'sm-north': 'SM North',
+  katipunan: 'Katipunan',
+};
 
 export function App() {
   const [originId, setOriginId] = useState<string>('');
@@ -28,18 +23,17 @@ export function App() {
   const [isDiscounted, setIsDiscounted] = useState<boolean>(true);
   const [routeFilter, setRouteFilter] = useState<RouteId | 'none'>('none');
   const [guideOpen, setGuideOpen] = useState<boolean>(false);
-  const [mobileExpanded, setMobileExpanded] = useState<boolean>(true);
-  const [searchFocused, setSearchFocused] = useState<boolean>(false);
+  const [cardCollapsed, setCardCollapsed] = useState<boolean>(false);
+  const [sheetExpanded, setSheetExpanded] = useState<boolean>(false);
 
   const [userLocation, setUserLocation] = useState<LatLngPoint | null>(null);
   const [originIsUserLocation, setOriginIsUserLocation] = useState<boolean>(false);
   const [locationMessage, setLocationMessage] = useState<string>('');
   const [locating, setLocating] = useState<boolean>(false);
 
-  const swipeStartYRef = useRef<number | null>(null);
-  const blurTimerRef = useRef<number | null>(null);
+  const cardSwipeStartYRef = useRef<number | null>(null);
 
-  // Track exact visualViewport dimensions so iOS Safari keyboard leaves zero black gap
+  // Track exact visualViewport height so in-place dropdown never hides behind the mobile keyboard
   useEffect(() => {
     const vv = window.visualViewport;
     if (!vv) return;
@@ -59,21 +53,6 @@ export function App() {
       vv.removeEventListener('scroll', syncViewport);
     };
   }, []);
-
-  const handleSearchFocusChange = (focused: boolean) => {
-    if (blurTimerRef.current !== null) {
-      window.clearTimeout(blurTimerRef.current);
-      blurTimerRef.current = null;
-    }
-    if (focused) {
-      setSearchFocused(true);
-      setMobileExpanded(true);
-    } else {
-      blurTimerRef.current = window.setTimeout(() => {
-        setSearchFocused(false);
-      }, 100);
-    }
-  };
 
   const plans = useMemo(() => {
     if (!originId || !destinationId || originId === destinationId) {
@@ -102,7 +81,7 @@ export function App() {
       setDestinationId(stopId);
     }
     setSelectedPlanId('');
-    setMobileExpanded(true);
+    setCardCollapsed(false);
   };
 
   const handleShareLocation = () => {
@@ -127,15 +106,15 @@ export function App() {
         setLocating(false);
         setLocationMessage(
           distanceMeters > 1500
-            ? `GPS detected (${Math.round(distanceMeters / 1000)} km away). Nearest UP stop set to ${stop.shortName}.`
-            : `Location set to nearest stop: ${stop.shortName} (${distanceMeters} m away).`,
+            ? `GPS detected (${Math.round(distanceMeters / 1000)} km away). Nearest stop: ${stop.shortName}.`
+            : `Nearest stop set: ${stop.shortName} (${distanceMeters} m away).`,
         );
       },
       (err) => {
         setLocating(false);
         setLocationMessage(
           err.code === err.PERMISSION_DENIED
-            ? 'Location access denied. Allow location permission to auto-detect your stop.'
+            ? 'Location access denied. Allow permission to auto-detect your stop.'
             : 'Could not detect GPS location. Select your starting stop manually.',
         );
       },
@@ -147,252 +126,190 @@ export function App() {
   const destinationStop = destinationId ? STOP_BY_ID[destinationId] : undefined;
   const sameStopSelected = Boolean(originId && destinationId && originId === destinationId);
 
+  const collapsedSummary =
+    originStop && destinationStop
+      ? `${originStop.shortName} → ${destinationStop.shortName}`
+      : originStop
+        ? `From ${originStop.shortName}`
+        : destinationStop
+          ? `To ${destinationStop.shortName}`
+          : 'Search UP Diliman stops…';
+
   return (
-    <div className="app-shell">
-      {!searchFocused && (
-        <header className="mobile-topbar">
-          <div>
-            <h1 className="brand-title">UP Diliman Jeep</h1>
-            <p className="brand-sub">6:00 AM - 10:00 PM</p>
-          </div>
-          <button type="button" className="ghost-btn" onClick={() => setGuideOpen(true)}>
-            <BookOpen size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
-            <span>Routes</span>
-          </button>
-        </header>
-      )}
+    <main className="app-shell">
+      <h1 className="sr-only">UP Diliman Jeep Routes</h1>
 
-      <aside
-        className={`planner-panel${mobileExpanded ? '' : ' is-collapsed'}${searchFocused ? ' is-keyboard-open' : ''}`}
-      >
-        <header className="panel-header">
-          <div>
-            <h1 className="brand-title">UP Diliman Jeep</h1>
-            <p className="brand-sub">
-              <span>Ikot</span>
-              <span>Philcoa</span>
-              <span>SM North</span>
-              <span>Katipunan</span>
-            </p>
-          </div>
-          <button type="button" className="ghost-btn" onClick={() => setGuideOpen(true)}>
-            <BookOpen size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
-            <span>Routes</span>
-          </button>
-        </header>
-
-        <div
-          className="sheet-handle-row"
-          onTouchStart={(e) => {
-            if (searchFocused) return;
-            swipeStartYRef.current = e.touches[0]?.clientY ?? null;
-          }}
-          onTouchEnd={(e) => {
-            if (searchFocused || swipeStartYRef.current === null) return;
-            const endY = e.changedTouches[0]?.clientY ?? swipeStartYRef.current;
-            const deltaY = endY - swipeStartYRef.current;
-            swipeStartYRef.current = null;
-            if (deltaY > 28) setMobileExpanded(false);
-            else if (deltaY < -28) setMobileExpanded(true);
-          }}
+      <div className="planner-column">
+        <section
+          className={`search-card${cardCollapsed ? ' is-collapsed' : ''}`}
+          aria-label="Route planner"
         >
-          {searchFocused ? (
-            <div className="keyboard-bar">
-              <span className="keyboard-bar-title">Choose campus stop</span>
-              <button
-                type="button"
-                className="done-btn"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => {
-                  setSearchFocused(false);
-                  if (document.activeElement instanceof HTMLElement) {
-                    document.activeElement.blur();
-                  }
-                }}
-              >
-                Done
-              </button>
-            </div>
-          ) : (
+          {cardCollapsed ? (
             <button
               type="button"
-              className="sheet-toggle-btn"
-              aria-expanded={mobileExpanded}
-              onClick={() => setMobileExpanded((prev) => !prev)}
+              className="collapsed-bar-btn"
+              onClick={() => setCardCollapsed(false)}
+              aria-label="Expand route planner"
             >
-              <span className="tabular">
-                {activePlan
-                  ? `${activePlan.totalMinutes} min  ₱${isDiscounted ? activePlan.totalStudentFare : activePlan.totalRegularFare}`
-                  : 'Plan campus trip'}
-              </span>
-              <span className="sheet-pill" aria-hidden="true" />
-              {mobileExpanded ? (
-                <ChevronDown size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
-              ) : (
-                <ChevronUp size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
+              <Search
+                size={ICON_SIZE.sm}
+                strokeWidth={ICON_STROKE}
+                className="collapsed-bar-icon"
+                aria-hidden="true"
+              />
+              <span className="collapsed-bar-text">{collapsedSummary}</span>
+              {activePlan && (
+                <span className="collapsed-bar-meta tabular">
+                  {activePlan.totalMinutes} min{' '}
+                  {isDiscounted
+                    ? activePlan.totalStudentFare === 0
+                      ? 'Free'
+                      : `₱${activePlan.totalStudentFare}`
+                    : activePlan.totalRegularFare === 0
+                      ? 'Free'
+                      : `₱${activePlan.totalRegularFare}`}
+                </span>
               )}
             </button>
-          )}
-        </div>
-
-        <div className="panel-scroll">
-          <search>
-            <form
-              className="trip-form"
-              onSubmit={(e) => {
-                e.preventDefault();
-              }}
-            >
-              <div className="route-box">
-                <div className="route-rail" aria-hidden="true">
-                  <span className="rail-dot-origin" />
-                  <span className="rail-line" />
-                  <span className="rail-dot-dest" />
-                </div>
-
-                <div className="route-inputs">
-                  <StopCombobox
-                    label="Starting point"
-                    placeholder="Where are you? (e.g. DiliMall)"
-                    valueId={originId}
-                    onFocusChange={handleSearchFocusChange}
-                    onChange={(id) => {
-                      setOriginId(id);
-                      setOriginIsUserLocation(false);
-                      setSelectedPlanId('');
-                    }}
-                  />
-
-                  <StopCombobox
-                    label="Destination"
-                    placeholder="Where to? (e.g. Sunken Garden)"
-                    valueId={destinationId}
-                    onFocusChange={handleSearchFocusChange}
-                    onChange={(id) => {
-                      setDestinationId(id);
-                      setSelectedPlanId('');
-                    }}
-                  />
-                </div>
-
-                <div className="swap-col">
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    aria-label="Swap start and destination"
-                    onClick={handleSwap}
-                    disabled={!originId && !destinationId}
-                  >
-                    <ArrowUpDown size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                  </button>
-                </div>
-              </div>
-
-              <div className="controls-row">
-                <button
-                  type="button"
-                  className="locate-btn"
-                  onClick={handleShareLocation}
-                  disabled={locating}
-                >
-                  <LocateFixed size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                  <span>{locating ? 'Locating...' : 'Use my location'}</span>
-                </button>
-
-                <label className="fare-toggle">
-                  <input
-                    type="checkbox"
-                    checked={isDiscounted}
-                    onChange={(e) => setIsDiscounted(e.target.checked)}
-                  />
-                  <span>Student / PWD</span>
-                </label>
-              </div>
-            </form>
-          </search>
-
-          {locationMessage && (
-            <p className="status-note" role="status">
-              {locationMessage}
-            </p>
-          )}
-
-          {sameStopSelected && (
-            <p className="status-note is-error" role="status">
-              Start and destination are the same spot. Pick a different destination.
-            </p>
-          )}
-
-          {activePlan && originStop && destinationStop ? (
-            <RouteResults
-              plans={plans}
-              selectedPlanId={activePlan.id}
-              onSelectPlan={setSelectedPlanId}
-              isDiscounted={isDiscounted}
-              originStop={originStop}
-              destinationStop={destinationStop}
-              userLocation={userLocation}
-              originIsUserLocation={originIsUserLocation}
-            />
           ) : (
             <>
-              <section className="section-block" aria-label="Preview a jeep loop on map">
-                <h2 className="section-heading">Preview a jeep loop</h2>
-                <div className="filter-pills">
-                  <button
-                    type="button"
-                    className="chip"
-                    aria-pressed={routeFilter === 'none'}
-                    onClick={() => setRouteFilter('none')}
-                  >
-                    Clean map
-                  </button>
-                  {JEEP_ROUTES.map((route) => (
+              <search>
+                <form
+                  className="trip-form"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                  }}
+                >
+                  <div className="route-inputs-grid">
+                    <div className="route-rail">
+                      <button
+                        type="button"
+                        className={`rail-locate-btn${locating ? ' is-locating' : ''}`}
+                        aria-label="Use my current location"
+                        title="Use my current location"
+                        onClick={handleShareLocation}
+                        disabled={locating}
+                      >
+                        <LocateFixed size={20} strokeWidth={2} aria-hidden="true" />
+                      </button>
+                      <span className="rail-dots" aria-hidden="true" />
+                      <span className="rail-pin" aria-hidden="true">
+                        <MapPin size={20} strokeWidth={2} />
+                      </span>
+                    </div>
+
+                    <div className="route-inputs">
+                      <StopCombobox
+                        label="Starting point"
+                        placeholder="Your current location"
+                        valueId={originId}
+                        onChange={(id) => {
+                          setOriginId(id);
+                          setOriginIsUserLocation(false);
+                          setSelectedPlanId('');
+                          setLocationMessage('');
+                        }}
+                      />
+
+                      <StopCombobox
+                        label="Destination"
+                        placeholder="Your destination"
+                        valueId={destinationId}
+                        onChange={(id) => {
+                          setDestinationId(id);
+                          setSelectedPlanId('');
+                        }}
+                      />
+                    </div>
+
+                    <button
+                      type="button"
+                      className="swap-btn"
+                      aria-label="Swap start and destination"
+                      title="Swap start and destination"
+                      onClick={handleSwap}
+                      disabled={!originId && !destinationId}
+                    >
+                      <ArrowUpDown size={20} strokeWidth={1.9} aria-hidden="true" />
+                    </button>
+                  </div>
+                </form>
+              </search>
+
+              {locationMessage && (
+                <p className="status-note" role="status">
+                  {locationMessage}
+                </p>
+              )}
+
+              {sameStopSelected && (
+                <p className="status-note is-error" role="status">
+                  Start and destination are the same spot. Pick a different destination.
+                </p>
+              )}
+
+              <hr className="card-divider" />
+
+              <div className="route-pills-row" role="group" aria-label="Preview jeepney route">
+                {JEEP_ROUTES.map((route) => {
+                  const isActive = routeFilter === route.id;
+                  const isDimmed = routeFilter !== 'none' && !isActive;
+                  return (
                     <button
                       key={route.id}
                       type="button"
-                      className="chip"
-                      aria-pressed={routeFilter === route.id}
+                      className={`route-pill is-${route.id}${isDimmed ? ' is-dimmed' : ''}`}
+                      aria-pressed={isActive}
                       onClick={() =>
                         setRouteFilter((prev) => (prev === route.id ? 'none' : route.id))
                       }
                     >
-                      <span
-                        className="roof-dot"
-                        style={{ backgroundColor: route.colorHex }}
-                        aria-hidden="true"
-                      />
-                      <span>{route.name.replace('UP ', '')}</span>
+                      {ROUTE_PILL_LABELS[route.id]}
                     </button>
-                  ))}
-                </div>
-              </section>
-
-              <section className="section-block" aria-label="Popular trips">
-                <h2 className="section-heading">Popular campus trips</h2>
-                <div className="preset-list">
-                  {QUICK_PRESETS.map((preset) => (
-                    <button
-                      key={preset.label}
-                      type="button"
-                      className="preset-btn"
-                      onClick={() => {
-                        setOriginId(preset.originId);
-                        setDestinationId(preset.destinationId);
-                        setOriginIsUserLocation(false);
-                        setSelectedPlanId('');
-                      }}
-                    >
-                      <span>{preset.label}</span>
-                      <ArrowRight size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                    </button>
-                  ))}
-                </div>
-              </section>
+                  );
+                })}
+              </div>
             </>
           )}
-        </div>
-      </aside>
+
+          <button
+            type="button"
+            className="card-handle-btn"
+            aria-expanded={!cardCollapsed}
+            aria-label={cardCollapsed ? 'Expand search panel' : 'Collapse search panel'}
+            onClick={() => setCardCollapsed((prev) => !prev)}
+            onTouchStart={(e) => {
+              cardSwipeStartYRef.current = e.touches[0]?.clientY ?? null;
+            }}
+            onTouchEnd={(e) => {
+              if (cardSwipeStartYRef.current === null) return;
+              const endY = e.changedTouches[0]?.clientY ?? cardSwipeStartYRef.current;
+              const deltaY = endY - cardSwipeStartYRef.current;
+              cardSwipeStartYRef.current = null;
+              if (deltaY < -20) setCardCollapsed(true);
+              else if (deltaY > 20) setCardCollapsed(false);
+            }}
+          >
+            <span className="card-handle-pill" aria-hidden="true" />
+          </button>
+        </section>
+
+        {activePlan && originStop && destinationStop && (
+          <RouteResults
+            plans={plans}
+            selectedPlanId={activePlan.id}
+            onSelectPlan={setSelectedPlanId}
+            isDiscounted={isDiscounted}
+            onToggleDiscounted={setIsDiscounted}
+            originStop={originStop}
+            destinationStop={destinationStop}
+            userLocation={userLocation}
+            originIsUserLocation={originIsUserLocation}
+            sheetExpanded={sheetExpanded}
+            onSheetExpandedChange={setSheetExpanded}
+          />
+        )}
+      </div>
 
       <CampusMap
         selectedPlan={activePlan}
@@ -401,10 +318,11 @@ export function App() {
         routeFilter={routeFilter}
         userLocation={userLocation}
         onPickStop={handlePickFromMap}
+        onOpenGuide={() => setGuideOpen(true)}
       />
 
       <RoutesDialog open={guideOpen} onClose={() => setGuideOpen(false)} />
-    </div>
+    </main>
   );
 }
 

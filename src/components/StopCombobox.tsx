@@ -62,7 +62,7 @@ export function StopCombobox({
 
   return (
     <div className="field-group">
-      <label htmlFor={inputId} className="field-label">
+      <label htmlFor={inputId} className="sr-only">
         {label}
       </label>
 
@@ -145,7 +145,7 @@ export function StopCombobox({
         {isOpen && (
           <ul id={listId} role="listbox" className="combobox-list">
             {filteredStops.length === 0 ? (
-              <li className="option-empty">No matching campus stops or spots</li>
+              <li className="option-empty">No matching campus stops</li>
             ) : (
               filteredStops.map((stop, index) => (
                 <li key={stop.id} role="option" aria-selected={stop.id === valueId}>

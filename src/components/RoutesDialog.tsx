@@ -41,8 +41,7 @@ export function RoutesDialog({ open, onClose }: RoutesDialogProps) {
           </h2>
           <button
             type="button"
-            className="clear-btn"
-            style={{ position: 'static' }}
+            className="dialog-close-btn"
             aria-label="Close guide"
             onClick={onClose}
           >
