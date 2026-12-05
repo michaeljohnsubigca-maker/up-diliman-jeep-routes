@@ -126,6 +126,8 @@ a:focus-visible {
 @media (prefers-color-scheme: dark) {
   .leaflet-tile-pane {
     filter: invert(100%) hue-rotate(180deg) saturate(0.55) brightness(0.92) contrast(0.92);
+    will-change: transform;
+    transform: translateZ(0);
   }
 }
 
@@ -209,6 +211,7 @@ a:focus-visible {
   flex-direction: column;
   overflow: visible;
   z-index: 12;
+  contain: style;
 }
 
 .search-card.is-collapsed {
@@ -341,7 +344,7 @@ a:focus-visible {
   border: 1.25px solid var(--glass-input-border);
   background: var(--glass-input-bg);
   color: var(--text-primary);
-  font-size: var(--text-15);
+  font-size: var(--text-16);
   font-weight: var(--weight-regular);
   line-height: var(--leading-snug);
   text-overflow: ellipsis;
@@ -570,10 +573,10 @@ a:focus-visible {
 /* Bottom Drag/Toggle Handle inside Card */
 .card-handle-btn {
   width: 100%;
-  min-block-size: 26px;
+  min-block-size: 28px;
   display: grid;
   place-items: center;
-  touch-action: pan-x;
+  touch-action: none;
 }
 
 .card-handle-pill {
@@ -985,7 +988,12 @@ a:focus-visible {
   display: grid;
   place-items: center;
   color: var(--map-zoom-text);
-  transition: background-color var(--duration-fast) var(--ease-out);
+  transition: background-color var(--duration-fast) var(--ease-out), transform 100ms var(--ease-out);
+}
+
+.zoom-btn:active {
+  transform: scale(0.92);
+  background: var(--map-zoom-hover);
 }
 
 .zoom-btn + .zoom-btn {
@@ -1282,6 +1290,8 @@ a:focus-visible {
 
   .search-card {
     padding: var(--space-3) var(--space-3) 0;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
   }
 
   .route-pills-row {
@@ -1317,6 +1327,8 @@ a:focus-visible {
     border-bottom: 0;
     max-height: 62dvh;
     padding-bottom: env(safe-area-inset-bottom, 0px);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
     transform: translateY(0);
     transition: transform var(--duration-sheet) var(--ease-out);
     will-change: transform;
@@ -1335,7 +1347,7 @@ a:focus-visible {
     padding: var(--space-2) var(--space-4) var(--space-2);
     border-bottom: 1px solid var(--hairline);
     flex-shrink: 0;
-    touch-action: pan-x;
+    touch-action: none;
   }
 
   .results-sheet-toggle {

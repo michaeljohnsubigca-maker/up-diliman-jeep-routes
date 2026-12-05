@@ -31,6 +31,9 @@ interface DeviceOrientationConstructorWithPermission {
 interface RotatableMap extends L.Map {
   setBearing?: (theta: number) => void;
   getBearing?: () => number;
+  _moveStart?: (zoomChanged?: boolean, noMoveStart?: boolean) => this;
+  _move?: (center: L.LatLngExpression, zoom?: number, data?: Record<string, unknown>) => this;
+  _moveEnd?: (zoomChanged?: boolean) => this;
 }
 
 interface RotatableMapOptions extends L.MapOptions {
@@ -150,20 +153,22 @@ export function CampusMap({
     const el = containerRef.current;
     if (!el) return;
 
+    const isCoarsePointer = window.matchMedia('(pointer: coarse)').matches;
     const mapOptions: RotatableMapOptions = {
       center: UPD_CENTER,
       zoom: 15,
+      minZoom: 12,
+      maxZoom: 19,
       zoomControl: false,
-      zoomSnap: 0.25,
-      zoomDelta: 0.5,
-      wheelPxPerZoomLevel: 100,
-      wheelDebounceTime: 15,
+      scrollWheelZoom: false,
+      zoomSnap: 0,
+      zoomDelta: 0.75,
       bounceAtZoomLimits: false,
-      inertiaDeceleration: 2400,
-      inertiaMaxSpeed: 1800,
+      inertiaDeceleration: 2800,
+      inertiaMaxSpeed: 1600,
       preferCanvas: true,
       rotate: true,
-      touchRotate: true,
+      touchRotate: false,
       shiftKeyRotate: true,
       bearing: 0,
     };
@@ -179,8 +184,8 @@ export function CampusMap({
         attribution: '&copy; OpenStreetMap contributors, Humanitarian style',
         maxZoom: 19,
         updateWhenZooming: false,
-        updateWhenIdle: false,
-        keepBuffer: 4,
+        updateWhenIdle: isCoarsePointer,
+        keepBuffer: isCoarsePointer ? 2 : 3,
       },
     ).addTo(map);
 
@@ -194,6 +199,119 @@ export function CampusMap({
       }
     });
 
+    // Continuous rAF-interpolated smooth wheel/trackpad zoom using Leaflet's native
+    // _moveStart -> _move -> _moveEnd lifecycle (zero step-snap jitter, zero mid-zoom tile pruning)
+    let wheelTargetZoom: number | null = null;
+    let wheelAnchorLatLng: L.LatLng | null = null;
+    let wheelLastPoint: L.Point | null = null;
+    let wheelRafId: number | null = null;
+    let wheelLastTs = 0;
+    let wheelActive = false;
+
+    const computeCenterForAnchor = (anchor: L.LatLng, nextZoom: number): L.LatLng => {
+      const currentZoom = map.getZoom();
+      const scale = map.getZoomScale(nextZoom, currentZoom);
+      const viewHalf = map.getSize().divideBy(2);
+      const anchorPt = map.latLngToContainerPoint(anchor);
+      const centerOffset = anchorPt.subtract(viewHalf).multiplyBy(1 - 1 / scale);
+      return map.containerPointToLatLng(viewHalf.add(centerOffset));
+    };
+
+    const stopWheelZoom = (commitEnd = true) => {
+      if (wheelRafId !== null) {
+        window.cancelAnimationFrame(wheelRafId);
+        wheelRafId = null;
+      }
+      const wasActive = wheelActive;
+      wheelActive = false;
+      wheelTargetZoom = null;
+      wheelAnchorLatLng = null;
+      wheelLastPoint = null;
+      wheelLastTs = 0;
+      if (wasActive && commitEnd && map._moveEnd) {
+        map._moveEnd(true);
+      }
+      wrapRef.current?.classList.remove('is-interacting');
+    };
+
+    const stepWheelZoom = (ts: number) => {
+      if (wheelTargetZoom === null || wheelAnchorLatLng === null) {
+        stopWheelZoom(true);
+        return;
+      }
+      const dt = wheelLastTs > 0 ? Math.min((ts - wheelLastTs) / 1000, 0.05) : 1 / 60;
+      wheelLastTs = ts;
+
+      const currentZoom = map.getZoom();
+      const diff = wheelTargetZoom - currentZoom;
+
+      if (Math.abs(diff) < 0.002) {
+        const finalCenter = computeCenterForAnchor(wheelAnchorLatLng, wheelTargetZoom);
+        if (map._move) {
+          map._move(finalCenter, wheelTargetZoom, { pinch: true, round: false });
+        } else {
+          map.setView(finalCenter, wheelTargetZoom, { animate: false });
+        }
+        stopWheelZoom(true);
+        return;
+      }
+
+      const alpha = 1 - Math.exp(-15 * dt);
+      const nextZoom = currentZoom + diff * alpha;
+      const nextCenter = computeCenterForAnchor(wheelAnchorLatLng, nextZoom);
+      if (map._move) {
+        map._move(nextCenter, nextZoom, { pinch: true, round: false });
+      } else {
+        map.setView(nextCenter, nextZoom, { animate: false });
+      }
+      wheelRafId = window.requestAnimationFrame(stepWheelZoom);
+    };
+
+    const handleWheel = (e: WheelEvent) => {
+      e.preventDefault();
+
+      // Normalize delta across trackpad pixel events and mouse-wheel line/page events
+      let deltaY = e.deltaY;
+      if (e.deltaMode === 1) deltaY *= 28;
+      else if (e.deltaMode === 2) deltaY *= 320;
+
+      // Trackpad pinch gestures emit ctrlKey + small deltaY
+      const sensitivity = e.ctrlKey ? 0.0085 : 0.0024;
+      const zoomStep = Math.max(-0.65, Math.min(0.65, -deltaY * sensitivity));
+      if (Math.abs(zoomStep) < 0.0001) return;
+
+      const pt = map.mouseEventToContainerPoint(e);
+      if (!wheelAnchorLatLng || !wheelLastPoint || pt.distanceTo(wheelLastPoint) > 6) {
+        wheelAnchorLatLng = map.containerPointToLatLng(pt);
+        wheelLastPoint = pt;
+      }
+
+      const minZ = map.getMinZoom();
+      const maxZ = map.getMaxZoom();
+      const baseZoom = wheelTargetZoom ?? map.getZoom();
+      wheelTargetZoom = Math.max(minZ, Math.min(maxZ, baseZoom + zoomStep));
+
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        const targetCenter = computeCenterForAnchor(wheelAnchorLatLng, wheelTargetZoom);
+        map.setView(targetCenter, wheelTargetZoom, { animate: false });
+        stopWheelZoom(false);
+        return;
+      }
+
+      if (!wheelActive) {
+        wheelActive = true;
+        wrapRef.current?.classList.add('is-interacting');
+        map._moveStart?.(true, false);
+      }
+
+      if (wheelRafId === null) {
+        wheelLastTs = 0;
+        wheelRafId = window.requestAnimationFrame(stepWheelZoom);
+      }
+    };
+
+    el.addEventListener('wheel', handleWheel, { passive: false });
+
     const handleRotate = () => {
       const deg = map.getBearing ? map.getBearing() : 0;
       setMapBearing(((deg % 360) + 360) % 360);
@@ -204,8 +322,12 @@ export function CampusMap({
     const handleInteractEnd = () => {
       wrapRef.current?.classList.remove('is-interacting');
     };
+    const handleDragStart = () => {
+      stopWheelZoom(true);
+    };
 
     map.on('rotate', handleRotate);
+    map.on('dragstart', handleDragStart);
     map.on('zoomstart movestart rotatestart', handleInteractStart);
     map.on('zoomend moveend rotateend', handleInteractEnd);
 
@@ -214,7 +336,10 @@ export function CampusMap({
     mapRef.current = map;
 
     return () => {
+      stopWheelZoom(false);
+      el.removeEventListener('wheel', handleWheel);
       map.off('rotate', handleRotate);
+      map.off('dragstart', handleDragStart);
       map.off('zoomstart movestart rotatestart', handleInteractStart);
       map.off('zoomend moveend rotateend', handleInteractEnd);
       routeLayerRef.current?.clearLayers();
